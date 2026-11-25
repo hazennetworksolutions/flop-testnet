@@ -1,0 +1,790 @@
+<div align="center">
+
+# ⚡ FLOP Network Testnet — Validator Preparation & Devnet RPC Replica Guide
+
+**A complete guide to registering for the first FLOP Testnet validator seats and rehearsing on Devnet with a keyless RPC replica**
+*Team registration, Docker setup, pinned file verification, snapshot start, sync and restart evidence, receipt submission — step by step.*
+
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04+-E95420?style=flat-square&logo=ubuntu&logoColor=white)](https://ubuntu.com)
+[![Docker](https://img.shields.io/badge/Docker%20Engine-28+-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/engine/install/ubuntu/)
+[![FLOP Testnet](https://img.shields.io/badge/FLOP-Testnet-111111?style=flat-square)](https://flop.finance/testnet/)
+[![Chain ID](https://img.shields.io/badge/Chain%20ID-flop__testnet-blue?style=flat-square)](https://docs.flop.network/networks/testnet)
+[![Devnet](https://img.shields.io/badge/Devnet-keyless%20RPC%20replica-6B7CFF?style=flat-square)](https://gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
+
+[hazennetworksolutions.com](https://hazennetworksolutions.com)
+
+</div>
+
+---
+
+> **Author:** HazenNetworkSolutions
+> **Network:** FLOP Testnet (chain ID: `flop_testnet`) — rehearsal on FLOP Devnet (`flop_devnet_ts`)
+> **Devnet guide:** official gist `sv/7c8b93f3868bc15e3b6eabe0578057e3`, gist version `159431e6f06bb0f33d9a5a747cac906ba5861cef`, setup files pinned to revision `21adaa99c601003278d1682bf937696f21d31432`
+> **Node image (Devnet):** `ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d`
+> **Last Updated:** 25 November 2026
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Before You Start](#before-you-start)
+- [Hardware Requirements](#hardware-requirements)
+- [Ports](#ports)
+- [Network Endpoints](#network-endpoints)
+- [Step 1 — Register Your Team](#step-1--register-your-team)
+- [Step 2 — Install Docker and Tools](#step-2--install-docker-and-tools)
+- [Step 3 — Download and Verify the Pinned Files](#step-3--download-and-verify-the-pinned-files)
+- [Step 4 — Configure rpc-pool.env](#step-4--configure-rpc-poolenv)
+- [Step 5 — Start the Node](#step-5--start-the-node)
+- [Step 6 — Start From the FLOP Snapshot (Optional)](#step-6--start-from-the-flop-snapshot-optional)
+- [Step 7 — Prove Sync and Restart Recovery](#step-7--prove-sync-and-restart-recovery)
+- [Step 8 — Collect the Evidence](#step-8--collect-the-evidence)
+- [Step 9 — Submit the Receipt](#step-9--submit-the-receipt)
+- [Running on a Shared Host (Optional)](#running-on-a-shared-host-optional)
+- [Do NOT](#do-not)
+- [Useful Commands](#useful-commands)
+- [Rollback](#rollback)
+- [What's Next](#whats-next)
+- [Staying Updated](#staying-updated)
+- [Legal Note](#legal-note)
+- [About the Author](#about-the-author)
+
+---
+
+## Overview
+
+FLOP Network is a network with three roles: **miners** serve inference and prove the work, **validators** produce blocks, verify work and store network data, and **agents** purchase compute. The native token is FLOP (18 decimals).
+
+**FLOP Testnet went live on 24 November 2026** with six founding validators. The opening phase is unscored, test FLOP has no monetary value, and the network may restart or reset. Registration is open for the **first 50 Testnet validator seats**. New applicants join through a later admission process: the **signed Testnet joining kit is still pending publication**, so today's work is registration, host preparation and a **keyless Devnet rehearsal**.
+
+The rehearsal is a keyless Devnet RPC replica: a full node that syncs the live Devnet over public P2P without a validator key, stake, Tailscale or an enrollment token. It proves network access, sync and restart recovery before a node takes responsibility for signing blocks.
+
+Rewards, airdrop rules and the scored phase are defined only by FLOP's official pages. Read them there; this guide makes no promises about seats or rewards:
+
+- Testnet: [flop.finance/testnet](https://flop.finance/testnet/)
+- Airdrop: [flop.finance/airdrop](https://flop.finance/airdrop/)
+- Validator prep kit: [docs.flop.network/testnet-validator-prep](https://docs.flop.network/testnet-validator-prep/)
+- Testnet overview: [docs.flop.network/networks/testnet](https://docs.flop.network/networks/testnet)
+- Operator Hub: [docs.flop.network/operators](https://docs.flop.network/operators?network=testnet)
+- Devnet RPC replica guide (official gist): [gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3](https://gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3#run-a-flop-devnet-rpc-replica)
+- Operator intake: [github.com/flop-labs/network](https://github.com/flop-labs/network) · [OPERATOR-INTAKE.md](https://github.com/flop-labs/network/blob/main/OPERATOR-INTAKE.md)
+- Setup questions: [ask.flop.finance](https://ask.flop.finance)
+
+---
+
+## Before You Start
+
+> ⚠️ **Read this first.**
+>
+> - Registration records interest. Seat assignment, sponsorship and activation are separate steps.
+> - Per [OPERATOR-INTAKE.md](https://github.com/flop-labs/network/blob/main/OPERATOR-INTAKE.md), a Testnet application only records interest until the Testnet release and intake are announced, and **Devnet evidence does not qualify a Testnet node**.
+> - Wait for the signed Testnet kit before generating session keys or signing anything.
+> - Keep the Devnet node **keyless** until FLOP sends an explicit signing invitation.
+> - The official sources are binding. Every command in Steps 3, 5, 6 and 7 is copied from the official Devnet gist (version above). If the gist changes, the gist wins.
+
+**Shell tip.** Several official blocks begin with `set -euo pipefail`. In an interactive shell this stays active: any later failing command (for example `curl --fail` on readiness while it still returns 503) closes your shell or SSH session. Run each such block in a sub-shell: type `bash`, paste the block, then `exit` when it finishes. For Step 7, which must run in one shell, use `tmux` so a dropped SSH connection does not lose the session.
+
+---
+
+## Hardware Requirements
+
+### Devnet rehearsal (keyless RPC replica)
+
+Official pilot reference from the Devnet gist. The gist calls it an observed starting point, not a guaranteed archive capacity and not a validator hardware requirement. No GPU or TEE is needed.
+
+| Component | Pilot reference |
+|---|---|
+| Operating System | Linux x86-64 (dedicated host or isolated VM) |
+| CPU | 4 vCPU |
+| RAM | 16 GiB |
+| Disk | 300 GB SSD (the archive grows continuously; monitor and expand before it fills) |
+| Network | Stable public IPv4, inbound TCP 30333 |
+| Software | Docker Engine + Compose v2, Bash, curl, jq, sha256sum (zstd for the snapshot) |
+
+### Testnet validator (production sizing reference)
+
+| Component | docs.flop.network (prep kit) | flop.finance/testnet (provisional) |
+|---|---|---|
+| CPU | 8 physical cores at 3.4 GHz or faster | 8+ cores |
+| RAM | 32 GB ECC (64 GB recommended) | 64 GB |
+| Disk | 4 TB enterprise NVMe | 4 TB NVMe (2 TB minimum) |
+| Network | 1 Gbps symmetric | 1 Gbps redundant |
+| Software | Linux amd64, Node.js 24+, Docker Engine 28+, Docker Compose, flock | — |
+
+> 💡 FLOP asks you to "record the capacity you actually have". Start with one dedicated Linux host. Keep Testnet data separate from Devnet.
+
+---
+
+## Ports
+
+| Port | Devnet keyless replica | Testnet validator (per prep kit) | Exposure |
+|---|---|---|---|
+| 30333/TCP | P2P | P2P | **Public** (only public port for the rehearsal) |
+| 9944/TCP | RPC | Node RPC | `127.0.0.1` only |
+| 9619/TCP | Readiness sidecar | — | `127.0.0.1` only |
+| 9615/TCP | Prometheus metrics | Metrics | `127.0.0.1` only |
+| 7001/TCP | Not needed | Filtered DA | Public (Testnet, unless the reviewed release says otherwise) |
+| 7000/TCP | Not needed | Raw DA | Private |
+
+You need a **stable public IPv4**. Open and forward inbound TCP 30333 to the host interface and allow outbound P2P to the bootnode and discovered peers.
+
+---
+
+## Network Endpoints
+
+### Devnet (rehearsal)
+
+| Type | Value |
+|---|---|
+| Chain spec | `https://explorer.devnet.flop.network/validator-downloads/flop_devnet_ts-99c172c095340ace.raw.json` |
+| Chain spec SHA-256 | `3b213c38e7678285bc38fbdfded5dbe3d6acbd16e836b14aaaeef2f6ae1cd16e` |
+| Genesis | `0x99c172c095340ace980631f9123544c6bebd4839f3437e463533422d8be2d631` |
+| Reference RPC | `https://rpc.devnet.flop.network/` |
+| Snapshots | `https://snapshots.flop.network/devnet-ts/archive/` |
+| Bootnode | `/ip4/139.180.223.117/tcp/30333/p2p/12D3KooWACzHKN2YkLtSwjTYXYtMHcVNWnJhG3hRdUkqa5DzBu9X` |
+| Explorer | [explorer.devnet.flop.network](https://explorer.devnet.flop.network) |
+
+### Testnet (for reference; the signed kit is pending)
+
+| Type | Value |
+|---|---|
+| Chain ID | `flop_testnet` |
+| WebSocket RPC | `wss://testnet.flop.network/` |
+| Genesis | `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800` |
+| Sealed raw spec SHA-256 | `485ecb44635609ab261ea3002c3c9fdc7a5dab38caf28a86f654cadf443893be` (`flop_testnet-918abd58fb16306b.raw.json`) |
+| Bootnodes | `/dns4/boot-eu-1.testnet.flop.network/tcp/30333/p2p/12D3KooWDAiKaoMzEWHJBaRuGcgfdZCv4YH8MeH893p5rvXbPCmy`<br>`/dns4/boot-sg-1.testnet.flop.network/tcp/30333/p2p/12D3KooWDjyav9hUeEmcYwr1XZ3AG8XtohQQDegW2cBYWsz6HSSR` |
+| Releases | [github.com/flop-labs/network/releases](https://github.com/flop-labs/network/releases) |
+
+---
+
+## Step 1 — Register Your Team
+
+Form: **[Validator / RPC operator application](https://github.com/flop-labs/network/issues/new?template=operator-application.yml)**
+
+- One application per team per network. If your team already registered, **update that issue** instead of opening a new one. The issue number is your public application ID.
+- For the first 50 Testnet seats the prep kit says: select **testnet** and **validator candidate**. You can register before the host is ready and add evidence later.
+- The Devnet gist's own form link pre-selects `devnet`. If you also keep a Devnet application, link the two through **Existing application or introduction**. Keep Devnet and Testnet receipts clearly separated.
+- The issue is **public**. Never post seeds, private keys, `account.json`, `.env`, keystores, enrollment tokens, credentials or TLS private keys. No SSH access is requested.
+
+### Field-by-field example
+
+**Issue title** (the form pre-fills `operator: `)
+```
+operator: <your-team-name> — testnet validator candidate
+```
+
+**Team ID** — stable public team or operator name, reused across your nodes and receipts.
+```
+<your-team-id>
+```
+
+**Network** — `testnet`
+
+**Requested role** — `validator candidate`, `RPC contributor`, or `validator candidate and RPC contributor`
+
+**Existing application or introduction** — link a previous issue, a `network#10` comment or your application on the other network. Leave empty for a first application.
+
+**Planned capacity and host** — "Start with one keyless node per team."
+```
+Requested validator seats / existing FLOP seats: 1 / 0
+RPC nodes offered (active / standby): 0 / 0
+Provider / region: <provider>, <ASN>, <country / city>
+CPU / RAM / SSD capacity / OS: <CPU model> (<cores> cores / <threads> threads), <RAM> GB <ECC|non-ECC>, <disk model and layout>, <usable TB>, <OS and version>, amd64, <bandwidth>
+Public host label or P2P address (if prepared): /ip4/<YOUR_PUBLIC_IPV4>/tcp/30333/p2p/<your-peer-id>
+```
+
+**Preparation stage** — choose the stage you are really at:
+
+| Option | When |
+|---|---|
+| `planning a host` | No host yet |
+| `syncing a keyless node` | Step 5–6 running |
+| `synced; restart evidence pending` | Readiness 200, Step 7 not done |
+| `sync and restart evidence ready` | Step 8 receipt complete |
+| `already invited to the administrator-assisted validator flow` | Only if FLOP already invited you |
+
+**Sync and restart evidence** — fill after Step 8 (receipt template there). Full hashes and public values only.
+
+**Optional RPC pool contribution** — leave empty unless you plan a dedicated RPC origin. Pool admission is separate and uses mTLS supplied by FLOP.
+
+**Questions or blockers** — use this thread for follow-up. Request a private coordination channel here for contacts, the per-host worksheet and detailed evidence. Do not publish personal incident contacts.
+
+**Before submitting** — tick all three boxes only after you actually checked them: no existing application for your team and network; only public information; you understand that applying, syncing and RPC participation do not grant activation, funding, rewards or a Testnet seat.
+
+> 💡 The prep kit also offers a private [per-host worksheet (CSV)](https://docs.flop.network/testnet-validator-prep/host-worksheet.csv), one row per proposed Testnet node. Keep the completed copy **private**; never attach it to the public issue.
+
+---
+
+## Step 2 — Install Docker and Tools
+
+Install Docker Engine from Docker's **official apt repository**: [docs.docker.com/engine/install/ubuntu](https://docs.docker.com/engine/install/ubuntu/). Do not pipe a remote script into your shell, and do not use `snap` or `docker.io`.
+
+The commands below follow that page at the time of writing. If they differ, follow Docker's page.
+
+```bash
+# Add Docker's official GPG key:
+sudo apt update
+sudo apt install ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+# Add the repository to Apt sources:
+sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt update
+sudo apt install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+```
+
+Tools used by the official steps (`sha256sum` comes with coreutils):
+
+```bash
+sudo apt install -y jq zstd tmux
+```
+
+Verify:
+
+```bash
+docker --version
+docker compose version
+systemctl is-active docker
+```
+
+---
+
+## Step 3 — Download and Verify the Pinned Files
+
+Official block (gist §1). Use a **new directory and a fresh volume**. If you already prepared a validator, keep its package, accounts, data and ports separate. Do not copy account files into this keyless project.
+
+```bash
+set -euo pipefail
+mkdir -p "$HOME/flop-devnet-rpc"
+cd "$HOME/flop-devnet-rpc"
+files=https://gist.githubusercontent.com/sv/7c8b93f3868bc15e3b6eabe0578057e3/raw/21adaa99c601003278d1682bf937696f21d31432
+for file in docker-compose.rpc.yml node-entrypoint.sh rpc_ready.py rpc-pool.env.example rpc-origin.Caddyfile; do
+  curl --fail --location --output "$file" "$files/$file"
+done
+sha256sum --check <<'SUMS'
+6487cd84d5a257659297ad7b8fdd55978e6d8327bfe029d9460645da2591345d  docker-compose.rpc.yml
+7279e81c0d6de4b6c59733b64132f929b8b7dd5825b8f37433d09940a93f983d  node-entrypoint.sh
+6a066b7540628c7db4f455d7bfd2540db54355a4c0a2959d97032b76bcf641cd  rpc_ready.py
+4f7295735f75b5a7b4c0babe3be4b0eef687decab99ba1612f91ee6f3b04d1bb  rpc-pool.env.example
+e184d4f38f054dbe7947efde4d85e6a8964f02e594666ad42b9216dd98a4b2d5  rpc-origin.Caddyfile
+SUMS
+curl --fail --location --output chain.raw.json \
+  https://explorer.devnet.flop.network/validator-downloads/flop_devnet_ts-99c172c095340ace.raw.json
+printf '%s  %s\n' \
+  3b213c38e7678285bc38fbdfded5dbe3d6acbd16e836b14aaaeef2f6ae1cd16e \
+  chain.raw.json | sha256sum --check
+cp -n rpc-pool.env.example rpc-pool.env
+```
+
+Every line must print `OK`. If any check fails, stop: do not edit the files and do not continue.
+
+The template pins the node image to `ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d` and the public bootnode to `/ip4/139.180.223.117/tcp/30333/p2p/12D3KooWACzHKN2YkLtSwjTYXYtMHcVNWnJhG3hRdUkqa5DzBu9X`. These pins qualify the keyless sync exercise, not a signing release.
+
+> ⚠️ Never edit `docker-compose.rpc.yml`: its SHA-256 is part of your evidence. Put host-specific changes in a separate override file (see [Running on a Shared Host](#running-on-a-shared-host-optional)).
+
+---
+
+## Step 4 — Configure rpc-pool.env
+
+Edit `rpc-pool.env` and set two values:
+
+- `HOST_IP` — the host's **local** IPv4 interface address.
+- `PUBLIC_ADDR` — `/ip4/YOUR_PUBLIC_IPV4/tcp/30333`.
+
+On AWS or another NAT host these two addresses differ.
+
+```bash
+cd "$HOME/flop-devnet-rpc"
+ip -4 -brief addr show     # find the interface address for HOST_IP
+nano rpc-pool.env
+```
+
+```ini
+HOST_IP=<HOST_INTERFACE_IPV4>
+PUBLIC_ADDR=/ip4/<YOUR_PUBLIC_IPV4>/tcp/30333
+```
+
+Keep these exactly as shipped:
+
+```ini
+RPC_BIND_IP=127.0.0.1
+PROMETHEUS_BIND_IP=127.0.0.1
+```
+
+Check what you changed. Only `HOST_IP` and `PUBLIC_ADDR` should appear:
+
+```bash
+diff rpc-pool.env.example rpc-pool.env
+```
+
+Do not publish ports 9944, 9619 or 9615. No DA port is needed for this keyless role. The template sets `COMPOSE_PROJECT_NAME=flop-devnet-rpc-pool`, so the named volume is `flop-devnet-rpc-pool_rpc-data`.
+
+---
+
+## Step 5 — Start the Node
+
+Official commands (gist §1):
+
+```bash
+docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml config --quiet
+docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml up -d
+docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml logs --tail=80 rpc
+curl --fail http://127.0.0.1:9619/ready
+```
+
+Readiness returns **HTTP 503** during initial sync. Wait for catch-up and advancing finality. A running container or a peer count alone is not success.
+
+> ⚠️ Keep the same Compose project and named volume on every restart. Never run `down -v` on data you intend to retain.
+
+A sync from genesis takes about 3 hours. To start faster, continue with Step 6.
+
+---
+
+## Step 6 — Start From the FLOP Snapshot (Optional)
+
+FLOP publishes a daily **archive** database snapshot and keeps 7 days of them. `latest.json` lists the genesis hash, finalized block, node image, and each part's size and SHA-256. The parts are one `tar | zstd` stream split into 4 GiB files. Keep free space for **both** the download and the unpacked database.
+
+Check the current size first:
+
+```bash
+curl -fsS https://snapshots.flop.network/devnet-ts/archive/latest.json | jq '{name, genesis_hash, finalized_at_least, total_bytes, parts: (.parts | length)}'
+```
+
+> 💡 The checksums only prove your download matches what FLOP published. Your node verifies blocks only from the snapshot height on; Step 7 still compares your finalized hashes with FLOP's reference. Use this only for an archive node (`STATE_PRUNING=archive`).
+
+Start the node once (Step 5) so Compose creates its volume and node key, then run the official block. It checks the snapshot's `genesis_hash` with `test`, the byte size of every part, every part's SHA-256, and finally `test -d unpack/full`:
+
+```bash
+set -euo pipefail
+cd "$HOME/flop-devnet-rpc"
+BASE=https://snapshots.flop.network/devnet-ts/archive
+GENESIS=0x99c172c095340ace980631f9123544c6bebd4839f3437e463533422d8be2d631
+mkdir -p seed && cd seed
+# A rerun keeps the snapshot it started with, so cached parts never mix with a newer one.
+test -s latest.json || {
+  curl --fail --silent --show-error --output latest.json.tmp "$BASE/latest.json"
+  mv latest.json.tmp latest.json
+}
+test "$(jq -er .genesis_hash latest.json)" = "$GENESIS"
+name=$(jq -er .name latest.json)
+jq -er '.parts[] | "\(.sha256)  \(.file)"' latest.json > SHA256SUMS
+# Rerun this block after an interruption; it resumes partial parts and skips finished ones.
+# If a part returns 404, that snapshot has expired: delete seed/ and start again.
+jq -er '.parts[] | "\(.file) \(.bytes)"' latest.json | while read -r file bytes; do
+  test "$(stat -c %s "$file" 2>/dev/null || echo 0)" = "$bytes" ||
+    curl --fail --location --continue-at - --output "$file" "$BASE/$name/$file"
+done
+sha256sum --check SHA256SUMS
+mkdir unpack
+jq -er '.parts[].file' latest.json | xargs cat | zstd -d | tar -x -C unpack
+test -d unpack/full
+```
+
+Then swap the database in with the node stopped. The node key in `/data/node_key.dat` and the `network/` directory stay, so the **peer ID does not change**:
+
+```bash
+cd "$HOME/flop-devnet-rpc"
+dc() { docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml "$@"; }
+dc stop
+data=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$(dc ps -aq rpc)")
+db="$data/chains/flop_devnet_ts/db"
+sudo test -d "$db"
+sudo mv "$db/full" "$db/full.from-genesis"
+sudo mv seed/unpack/full "$db/full"
+sudo chown -R --reference="$db" "$db/full"
+dc up -d
+dc logs --tail=40 rpc
+```
+
+The node imports the blocks since the snapshot and reaches the head within minutes. **Once readiness returns 200**, delete `seed/` and `$db/full.from-genesis` (same shell, so `$db` is still set):
+
+```bash
+curl --fail http://127.0.0.1:9619/ready && rm -rf "$HOME/flop-devnet-rpc/seed" && sudo rm -rf "${db:?}/full.from-genesis"
+```
+
+If the node does not start on the snapshot, stop it, move `full.from-genesis` back and sync from genesis.
+
+> 💡 `latest.json` may name a different `node_image` tag than the pinned image in the template. The official guide does not require them to match; run the pinned image.
+
+---
+
+## Step 7 — Prove Sync and Restart Recovery
+
+Run these **read-only** checks after readiness succeeds. Both the local node and FLOP's reference must return the expected genesis. The hash is compared at the lower of the two finalized heights. Any RPC error or hash mismatch fails the check.
+
+Open a `tmux` session and a sub-shell first: this whole step must run in **one** shell.
+
+```bash
+tmux new -s flop-evidence
+cd "$HOME/flop-devnet-rpc"
+bash
+```
+
+Official block (gist §2): observation 1, wait 60 seconds, observation 2, then a restart with the same project and volume:
+
+```bash
+set -euo pipefail
+rpc() {
+  curl --fail --silent --show-error --max-time 15 "$1" \
+    -H 'Content-Type: application/json' \
+    --data "$(jq -cn --arg method "$2" --argjson params "$3" \
+      '{jsonrpc:"2.0",id:1,method:$method,params:$params}')" | jq -er '.result'
+}
+LOCAL=http://127.0.0.1:9944/
+FLOP=https://rpc.devnet.flop.network/
+GENESIS=0x99c172c095340ace980631f9123544c6bebd4839f3437e463533422d8be2d631
+finalized_height() {
+  local head params hex
+  head=$(rpc "$1" chain_getFinalizedHead '[]')
+  params=$(jq -cn --arg head "$head" '[$head]')
+  hex=$(rpc "$1" chain_getHeader "$params" | jq -er .number)
+  printf '%d\n' "$hex"
+}
+observe() {
+  local local_height reference_height common_height local_hash reference_hash
+  test "$(rpc "$LOCAL" chain_getBlockHash '[0]')" = "$GENESIS"
+  test "$(rpc "$FLOP" chain_getBlockHash '[0]')" = "$GENESIS"
+  curl --fail --silent --show-error --max-time 5 http://127.0.0.1:9619/ready
+  local_height=$(finalized_height "$LOCAL")
+  reference_height=$(finalized_height "$FLOP")
+  common_height=$local_height
+  if (( reference_height < common_height )); then common_height=$reference_height; fi
+  local_hash=$(rpc "$LOCAL" chain_getBlockHash "[$common_height]")
+  reference_hash=$(rpc "$FLOP" chain_getBlockHash "[$common_height]")
+  test "$local_hash" = "$reference_hash"
+  printf '\nUTC=%s local_finalized=%s reference_finalized=%s common_height=%s hash=%s peer=%s\n' \
+    "$(date -u +%FT%TZ)" "$local_height" "$reference_height" "$common_height" \
+    "$local_hash" "$(rpc "$LOCAL" system_localPeerId '[]')"
+}
+peer_before=$(rpc "$LOCAL" system_localPeerId '[]')
+observe
+sleep 60
+observe
+docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml restart rpc ready
+```
+
+Wait for readiness and catch-up after the restart. A simple wait loop (helper, not part of the gist):
+
+```bash
+until curl -fsS --max-time 5 http://127.0.0.1:9619/ready >/dev/null 2>&1; do sleep 10; done; date -u +%FT%TZ
+```
+
+Then, in the **same shell**, the official closing block:
+
+```bash
+observe
+test "$(rpc "$LOCAL" system_localPeerId '[]')" = "$peer_before"
+```
+
+Keep all three `UTC=... peer=...` lines. Requirements: increasing local and common finalized heights, matching hashes, and an **unchanged Peer ID** after restart. If finality is stalled, a hash differs, or readiness stays false, stop qualification and attach the non-secret error to your application. Do not delete the database or repeatedly register an account to fix sync.
+
+> 💡 If you use the shared-host override, replace the restart line's file list with your `dc` wrapper (see [Running on a Shared Host](#running-on-a-shared-host-optional)) so both Compose files are used.
+
+---
+
+## Step 8 — Collect the Evidence
+
+Still in the same shell (the `rpc`, `LOCAL` and `FLOP` definitions from Step 7 are needed).
+
+**Five full block hashes**, local and reference identical. Use the three common heights from your observations plus two more finalized heights:
+
+```bash
+for h in <H1> <H2> <H3> <H4> <H5>; do
+  l=$(rpc "$LOCAL" chain_getBlockHash "[$h]"); r=$(rpc "$FLOP" chain_getBlockHash "[$h]")
+  [ "$l" = "$r" ] && echo "#$h $l" || echo "#$h MISMATCH local=$l reference=$r"
+done; date -u +%FT%TZ
+```
+
+**Running image digest** (from the running container, not just the configured reference):
+
+```bash
+cid=$(docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml ps -q rpc)
+docker inspect -f '{{.Config.Image}}' "$cid"
+docker image inspect -f '{{join .RepoDigests "\n"}}' "$(docker inspect -f '{{.Image}}' "$cid")"
+```
+
+Both outputs must contain `sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d`.
+
+**Chain spec SHA-256 and peer ID:**
+
+```bash
+sha256sum chain.raw.json
+rpc "$LOCAL" system_localPeerId '[]'
+```
+
+**Same Compose project and volume, restart count:**
+
+```bash
+docker inspect -f '{{.Name}} created={{.Created}} restarts={{.RestartCount}}' "$cid"
+docker volume inspect -f '{{.Name}} created={{.CreatedAt}} project={{index .Labels "com.docker.compose.project"}}' flop-devnet-rpc-pool_rpc-data
+```
+
+**No Tailscale on this host:**
+
+```bash
+command -v tailscale || echo "no tailscale binary"
+systemctl is-active tailscaled 2>/dev/null || true
+ip link show tailscale0 2>/dev/null || echo "no tailscale0 interface"
+```
+
+**Exposure** — on the host, only 30333 should listen on a public address:
+
+```bash
+sudo ss -ltnp | grep -E ':(30333|9944|9615|9619)\b'
+```
+
+From **another machine** (not the node itself):
+
+```bash
+nc -vz -w5 <YOUR_PUBLIC_IPV4> 30333   # must succeed
+nc -vz -w5 <YOUR_PUBLIC_IPV4> 9944    # must fail
+nc -vz -w5 <YOUR_PUBLIC_IPV4> 9619    # must fail
+nc -vz -w5 <YOUR_PUBLIC_IPV4> 9615    # must fail
+```
+
+### Receipt template
+
+Fill every `<...>` and paste it into **Sync and restart evidence**. Only public values: peer ID, multiaddress, hashes and digests are public identity, not secrets.
+
+```text
+DEVNET receipt (keyless Devnet RPC replica; Devnet and Testnet receipts are kept distinct)
+
+Guide revision: gist sv/7c8b93f3868bc15e3b6eabe0578057e3 (gist version 159431e6f06bb0f33d9a5a747cac906ba5861cef); setup files pinned to revision 21adaa99c601003278d1682bf937696f21d31432, all five sha256 checks OK
+Running node image digest: ghcr.io/flop-labs/flop-core/node-devnet@sha256:<running digest from docker inspect>
+Chain spec SHA-256: <sha256sum chain.raw.json> (flop_devnet_ts-99c172c095340ace.raw.json)
+Expected genesis: 0x99c172c095340ace980631f9123544c6bebd4839f3437e463533422d8be2d631 (returned by the local node and https://rpc.devnet.flop.network/ in every observation)
+Advertised public P2P multiaddress: /ip4/<YOUR_PUBLIC_IPV4>/tcp/30333/p2p/<your-peer-id>
+Peer ID: <your-peer-id>
+No Tailscale on this keyless host: <confirmed: no tailscale binary, tailscaled inactive, no tailscale0 interface>
+Exposure: RPC 9944, readiness 9619 and metrics 9615 bound to 127.0.0.1 only; only TCP 30333 is public (external check: <30333 accepts connections; 9944/9619/9615 not reachable>)
+Same Compose project and volume retained: project flop-devnet-rpc-pool, volume flop-devnet-rpc-pool_rpc-data (created <UTC>), same container across "docker compose restart rpc ready"; no down, no volume change
+Start: <official FLOP snapshot devnet-ts/archive <snapshot name> (genesis_hash matched, part sizes and sha256 matched) | sync from genesis>
+
+Observation 1: UTC=<>, readiness=200, local_finalized=<>, reference_finalized=<>, common_height=<>, hash=<full hash> (local = reference)
+Observation 2 (+60 s): UTC=<>, readiness=200, local_finalized=<>, reference_finalized=<>, common_height=<>, hash=<full hash> (local = reference)
+Restart: docker compose restart rpc ready at <UTC>; readiness 200 again at <UTC>
+After restart: UTC=<>, readiness=200, local_finalized=<>, reference_finalized=<>, common_height=<>, hash=<full hash> (local = reference), Peer ID unchanged (<your-peer-id>)
+
+Five full block hashes (local node and https://rpc.devnet.flop.network/ identical; checked <UTC>):
+#<H1> <full hash>
+#<H2> <full hash>
+#<H3> <full hash>
+#<H4> <full hash>
+#<H5> <full hash>
+
+Host: <provider>, <ASN>; <CPU model> (<cores> cores / <threads> threads); <RAM> GB <ECC|non-ECC>; <disk model and layout>, <usable TB> (<used> used, <free> free); FLOP Devnet archive DB <size>; <OS and version>, amd64; <bandwidth>
+Public SS58 address: none (keyless RPC replica; no account or session keys created; prepared only after the signed kit / signing handoff)
+```
+
+---
+
+## Step 9 — Submit the Receipt
+
+1. **Edit the issue body:** set **Preparation stage** to `sync and restart evidence ready` and paste the receipt into **Sync and restart evidence**.
+2. **Post the same receipt as a comment.** GitHub does not notify anyone when an issue body is edited, so the evidence must also arrive as a comment. Start it with a short header, for example:
+   ```
+   **Devnet receipt — keyless sync and restart evidence (<your-team-id>, host 1 of 1)**
+   ```
+3. **Follow up after ~24 hours** with a short comment (good practice, not a form requirement):
+   ```text
+   24h follow-up (<your-team-id>): node running keyless, restarts=<RestartCount>, peers=<n>, Peer ID unchanged (<your-peer-id>)
+   Fresh observation: UTC=<>, readiness=200, local_finalized=<>, reference_finalized=<>, common_height=<>, hash=<full hash> (local = reference)
+   Archive growth over 24h: <GiB>; free disk: <GiB>
+   ```
+4. **Keep the node running and keyless.** Same Compose project, same volume, same peer ID, as few restarts as possible. FLOP rechecks qualification after a host, peer, network or release change; post a fresh receipt if any of those change.
+
+### What the labels mean
+
+The form applies `type:application`, `intake:operator`, `status:intake` and `area:node` automatically. Maintainers then add the network (`net:devnet` / `net:testnet`) and role (`role:validator` / `role:rpc`) labels. Evidence labels are added **only by FLOP operations after independent verification**:
+
+| Label | Meaning (per OPERATOR-INTAKE.md) |
+|---|---|
+| `status:intake` | Recorded, awaiting review or a cohort. Operator applications are not closed as stale while waiting. |
+| `status:needs-info` | A maintainer asked for specific missing information. Reply in the thread. |
+| `intake:sync-qualified` | Approved network/artifact identity, reachable P2P, matching finalized hashes with advancement, retained-volume restart with unchanged peer identity. |
+| `intake:rpc-active` | Separate keyless RPC origin qualified for the pool (mTLS, archive, WebSocket, capacity). |
+| `intake:validator-active` | Explicit signing invitation, approved release and DA routes, finalized registration and active authority membership. |
+
+> ⚠️ **`intake:sync-qualified` is not a seat.** Per OPERATOR-INTAKE.md, no label promotes an account, bypasses sponsorship capacity, proves DA repair or guarantees a seat or reward. Applicants cannot set labels themselves.
+
+---
+
+## Running on a Shared Host (Optional)
+
+The official recommendation is a dedicated host or isolated VM. If the replica must share a machine with other services:
+
+- Never edit `docker-compose.rpc.yml`. Add limits in a **separate override file** in the same directory.
+- Use your own directory, your own Compose project and volume. Do not reuse another project's data.
+- Only TCP 30333 is published on the public interface (`HOST_IP`); RPC 9944, readiness 9619 and metrics 9615 stay on `127.0.0.1`.
+- Leave disk headroom: the archive grows every day, and a snapshot start needs room for the download and the unpacked database at the same time.
+
+`flop-limits.override.yml` (values follow the official 4 vCPU / 16 GiB pilot reference; adjust to your host):
+
+```yaml
+services:
+  rpc:
+    cpus: 4
+    mem_limit: 16g
+    memswap_limit: 16g
+```
+
+Use **both** files for every Compose command. On a shared host, replace every `docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml` in Steps 5–8 with the wrapper below, including the `dc()` line inside the official snapshot swap block (Step 6) and the restart in Step 7:
+
+```bash
+cd "$HOME/flop-devnet-rpc"
+dc() { docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml -f flop-limits.override.yml "$@"; }
+dc config --quiet
+dc up -d
+docker inspect -f 'cpus={{.HostConfig.NanoCpus}} mem={{.HostConfig.Memory}}' "$(dc ps -q rpc)"
+```
+
+> ⚠️ Running `up -d` with only the base file recreates the container **without** the limits.
+>
+> ⚠️ Ports published by Docker bypass host firewalls such as `ufw`. Check exposure from outside the host (Step 8) instead of trusting firewall rules. See Docker's [packet filtering and firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
+
+---
+
+## Do NOT
+
+- ❌ **Do not generate session keys, wallets or accounts before the signed Testnet kit is published.** The keyless replica needs none; FLOP asks for an owner address only at the signing handoff.
+- ❌ **Do not copy, share or loosen the permissions of `node_key.dat`.** It lives in the volume at `/data/node_key.dat` and defines your peer ID. Do not back it up to other machines or make it world-readable.
+- ❌ **Do not put secrets in the issue:** no seeds, private keys, `account.json`, `.env`, keystores, enrollment tokens, credentials, TLS private keys, raw configuration or unredacted logs.
+- ❌ **Do not use Tailscale** on the keyless host. The public path is plain P2P on TCP 30333.
+- ❌ **Do not run two processes on the same 30333** (for example the keyless replica and a later validator package on one host). Stop the old service completely before starting a new one.
+- ❌ Do not run `join` or set `NODE_ROLE=validator` on the RPC Compose project as a shortcut.
+- ❌ Do not run `down -v`, delete the database or re-register repeatedly to "fix" sync.
+- ❌ Do not reuse the Devnet genesis, volume or enrollment material on Testnet.
+
+---
+
+## Useful Commands
+
+Run from `$HOME/flop-devnet-rpc`. Define the helpers once per shell:
+
+```bash
+cd "$HOME/flop-devnet-rpc"
+dc() { docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml "$@"; }   # add -f flop-limits.override.yml on a shared host
+rpc() {
+  curl --fail --silent --show-error --max-time 15 "$1" \
+    -H 'Content-Type: application/json' \
+    --data "$(jq -cn --arg method "$2" --argjson params "$3" \
+      '{jsonrpc:"2.0",id:1,method:$method,params:$params}')" | jq -er '.result'
+}
+```
+
+### Status and logs
+
+```bash
+dc ps
+dc logs -f --tail=100 rpc
+docker stats --no-stream $(dc ps -q)
+```
+
+### Readiness (200 = ready, 503 = syncing or lagging)
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9619/ready
+```
+
+### Finalized height (local and reference)
+
+```bash
+for u in http://127.0.0.1:9944/ https://rpc.devnet.flop.network/; do
+  head=$(rpc "$u" chain_getFinalizedHead '[]')
+  printf '%s %d\n' "$u" "$(rpc "$u" chain_getHeader "[\"$head\"]" | jq -er .number)"
+done
+```
+
+### Peer ID and peer count
+
+```bash
+rpc http://127.0.0.1:9944/ system_localPeerId '[]'
+rpc http://127.0.0.1:9944/ system_health '[]'
+```
+
+### Running image digest and restart count
+
+```bash
+docker inspect -f '{{.Config.Image}} restarts={{.RestartCount}}' "$(dc ps -q rpc)"
+```
+
+### Disk growth
+
+```bash
+sudo du -sh "$(docker volume inspect -f '{{.Mountpoint}}' flop-devnet-rpc-pool_rpc-data)"
+df -h /
+```
+
+Run the `du` line once a day and note the value; the difference is your archive growth.
+
+### Restart (keeps project, volume and peer ID)
+
+```bash
+dc restart rpc ready
+```
+
+---
+
+## Rollback
+
+To remove the rehearsal completely:
+
+```bash
+cd "$HOME/flop-devnet-rpc"
+docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml down -v
+```
+
+> ⚠️ `down -v` **deletes the volume**: the database and `node_key.dat` are gone, and the peer ID in your receipt can never be reproduced. Your published evidence then no longer applies; tell FLOP in your issue. Use `dc stop` if you only want to pause.
+
+Optional cleanup afterwards:
+
+```bash
+rm -rf "$HOME/flop-devnet-rpc"
+docker rmi ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d
+```
+
+---
+
+## What's Next
+
+The **signed Testnet joining kit** (signed raw chain spec, checksums, Wasm, node binary or pinned image, DA image, bootnodes and the versioned CLI from the Operator Hub) is pending publication. When it is released, this guide will get a **Testnet validator** section covering, per the prep kit:
+
+- verifying the signed release manifest, the raw spec SHA-256 and block zero against the approved genesis;
+- a fresh Testnet host and database, separate from Devnet;
+- choosing self-funding or reviewed sponsorship before signing;
+- joining with the versioned CLI and confirming active membership with matching BABE and Aleph keys in a finalized session.
+
+Until then: stay registered, keep the Devnet node keyless and synced, and do not generate keys.
+
+---
+
+## Staying Updated
+
+- Releases: [github.com/flop-labs/network/releases](https://github.com/flop-labs/network/releases) — Watch → Custom → Releases, or [releases.atom](https://github.com/flop-labs/network/releases.atom)
+- Your application issue: click **Subscribe**
+- Operator Hub: [docs.flop.network/operators](https://docs.flop.network/operators?network=testnet)
+- Testnet status: [docs.flop.network/networks/testnet](https://docs.flop.network/networks/testnet)
+- Project home: [flop.finance](https://flop.finance) · X: [@flop_labs](https://x.com/flop_labs)
+
+---
+
+## Legal Note
+
+Running a FLOP node is operating network infrastructure — a technical service, not an investment. Test FLOP has no monetary value. Applying, syncing and labels do not guarantee a seat, funding or rewards. This guide is technical documentation only, not financial or legal advice.
+
+---
+
+## About the Author
+
+This guide was prepared by **HazenNetworkSolutions**.
+🌐 [hazennetworksolutions.com](https://hazennetworksolutions.com)
