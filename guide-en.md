@@ -1,14 +1,14 @@
 <div align="center">
 
-# ⚡ FLOP Network Testnet — Validator Preparation & Devnet RPC Replica Guide
+# ⚡ FLOP Network Testnet — Validator Guide: Devnet Rehearsal & Testnet Join
 
-**A complete guide to registering for the first FLOP Testnet validator seats and rehearsing on Devnet with a keyless RPC replica**
-*Team registration, Docker setup, pinned file verification, snapshot start, sync and restart evidence, receipt submission — step by step.*
+**From team registration and a keyless Devnet rehearsal to an active FLOP Testnet validator**
+*Registration, keyless RPC replica, signed bundle verification, `flop validator join`, sponsored funding, DA route check, promotion and backups — step by step.*
 
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04+-E95420?style=flat-square&logo=ubuntu&logoColor=white)](https://ubuntu.com)
 [![Docker](https://img.shields.io/badge/Docker%20Engine-28+-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/engine/install/ubuntu/)
 [![FLOP Testnet](https://img.shields.io/badge/FLOP-Testnet-111111?style=flat-square)](https://flop.finance/testnet/)
-[![Chain ID](https://img.shields.io/badge/Chain%20ID-flop__testnet-blue?style=flat-square)](https://docs.flop.network/networks/testnet)
+[![Chain ID](https://img.shields.io/badge/Chain%20ID-flop__testnet-blue?style=flat-square)](https://docs.flop.network/docs/network-testnet)
 [![Devnet](https://img.shields.io/badge/Devnet-keyless%20RPC%20replica-6B7CFF?style=flat-square)](https://gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
 
@@ -21,8 +21,9 @@
 > **Author:** HazenNetworkSolutions
 > **Network:** FLOP Testnet (chain ID: `flop_testnet`) — rehearsal on FLOP Devnet (`flop_devnet_ts`)
 > **Devnet guide:** official gist `sv/7c8b93f3868bc15e3b6eabe0578057e3`, gist version `159431e6f06bb0f33d9a5a747cac906ba5861cef`, setup files pinned to revision `21adaa99c601003278d1682bf937696f21d31432`
+> **Testnet signing bundle:** `validator-public-testnet-0.5.0-testnet.4` (release `testnet/v0.1.0-early.1`), node image `node-testnet:v0.1.577`
 > **Node image (Devnet):** `ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d`
-> **Last Updated:** 25 November 2026
+> **Last Updated:** 4 December 2026
 
 ---
 
@@ -42,11 +43,18 @@
 - [Step 7 — Prove Sync and Restart Recovery](#step-7--prove-sync-and-restart-recovery)
 - [Step 8 — Collect the Evidence](#step-8--collect-the-evidence)
 - [Step 9 — Submit the Receipt](#step-9--submit-the-receipt)
+- [Step 10 — Prepare the Signing Host](#step-10--prepare-the-signing-host)
+- [Step 11 — Download and Verify the Bundle](#step-11--download-and-verify-the-bundle)
+- [Step 12 — Run the Join](#step-12--run-the-join)
+- [Step 13 — Request Sponsored Funding](#step-13--request-sponsored-funding)
+- [Step 14 — Check the DA Route](#step-14--check-the-da-route)
+- [Step 15 — Promotion and Verification](#step-15--promotion-and-verification)
+- [Back Up the Validator](#back-up-the-validator)
+- [Rewards and Stake](#rewards-and-stake)
 - [Running on a Shared Host (Optional)](#running-on-a-shared-host-optional)
 - [Do NOT](#do-not)
-- [Useful Commands](#useful-commands)
-- [Rollback](#rollback)
-- [What's Next](#whats-next)
+- [Useful Commands (Devnet Replica)](#useful-commands-devnet-replica)
+- [Rollback (Devnet Replica)](#rollback-devnet-replica)
 - [Staying Updated](#staying-updated)
 - [Legal Note](#legal-note)
 - [About the Author](#about-the-author)
@@ -57,7 +65,9 @@
 
 FLOP Network is a network with three roles: **miners** serve inference and prove the work, **validators** produce blocks, verify work and store network data, and **agents** purchase compute. The native token is FLOP (18 decimals).
 
-**FLOP Testnet went live on 24 November 2026** with six founding validators. The opening phase is unscored, test FLOP has no monetary value, and the network may restart or reset. Registration is open for the **first 50 Testnet validator seats**. New applicants join through a later admission process: the **signed Testnet joining kit is still pending publication**, so today's work is registration, host preparation and a **keyless Devnet rehearsal**.
+**FLOP Testnet went live on 24 November 2026** with six founding validators. The opening phase is unscored, test FLOP has no monetary value, and the network may restart or reset. Seats are admitted one at a time through the operator application. The **signed Testnet bundle is published**: a team with a confirmed seat joins with `flop validator join`, requests sponsored stake, and FLOP promotes the account into the active set.
+
+This guide has two parts. **Steps 1–9** cover registration and a **keyless Devnet rehearsal**. **Steps 10–15** cover the Testnet join, from host preparation to an active, block-producing validator.
 
 The rehearsal is a keyless Devnet RPC replica: a full node that syncs the live Devnet over public P2P without a validator key, stake, Tailscale or an enrollment token. It proves network access, sync and restart recovery before a node takes responsibility for signing blocks.
 
@@ -66,7 +76,8 @@ Rewards, airdrop rules and the scored phase are defined only by FLOP's official 
 - Testnet: [flop.finance/testnet](https://flop.finance/testnet/)
 - Airdrop: [flop.finance/airdrop](https://flop.finance/airdrop/)
 - Validator prep kit: [docs.flop.network/testnet-validator-prep](https://docs.flop.network/testnet-validator-prep/)
-- Testnet overview: [docs.flop.network/networks/testnet](https://docs.flop.network/networks/testnet)
+- Testnet overview: [docs.flop.network/docs/network-testnet](https://docs.flop.network/docs/network-testnet)
+- Validator FAQ: [docs.flop.network/docs/validator-faq](https://docs.flop.network/docs/validator-faq)
 - Operator Hub: [docs.flop.network/operators](https://docs.flop.network/operators?network=testnet)
 - Devnet RPC replica guide (official gist): [gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3](https://gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3#run-a-flop-devnet-rpc-replica)
 - Operator intake: [github.com/flop-labs/network](https://github.com/flop-labs/network) · [OPERATOR-INTAKE.md](https://github.com/flop-labs/network/blob/main/OPERATOR-INTAKE.md)
@@ -80,9 +91,9 @@ Rewards, airdrop rules and the scored phase are defined only by FLOP's official 
 >
 > - Registration records interest. Seat assignment, sponsorship and activation are separate steps.
 > - Per [OPERATOR-INTAKE.md](https://github.com/flop-labs/network/blob/main/OPERATOR-INTAKE.md), a Testnet application only records interest until the Testnet release and intake are announced, and **Devnet evidence does not qualify a Testnet node**.
-> - Wait for the signed Testnet kit before generating session keys or signing anything.
-> - Keep the Devnet node **keyless** until FLOP sends an explicit signing invitation.
-> - The official sources are binding. Every command in Steps 3, 5, 6 and 7 is copied from the official Devnet gist (version above). If the gist changes, the gist wins.
+> - Do not create keys by hand. On Testnet the join creates the account and session keys on the signing host, after your seat is confirmed.
+> - Keep the Devnet node **keyless**. It is a rehearsal and never signs.
+> - The official sources are binding. Every command in Steps 3, 5, 6 and 7 is copied from the official Devnet gist (version above); Steps 10–15 follow `JOIN.md` in the signing bundle. If either changes, the official source wins.
 
 **Shell tip.** Several official blocks begin with `set -euo pipefail`. In an interactive shell this stays active: any later failing command (for example `curl --fail` on readiness while it still returns 503) closes your shell or SSH session. Run each such block in a sub-shell: type `bash`, paste the block, then `exit` when it finishes. For Step 7, which must run in one shell, use `tmux` so a dropped SSH connection does not lose the session.
 
@@ -125,7 +136,7 @@ Official pilot reference from the Devnet gist. The gist calls it an observed sta
 | 9944/TCP | RPC | Node RPC | `127.0.0.1` only |
 | 9619/TCP | Readiness sidecar | — | `127.0.0.1` only |
 | 9615/TCP | Prometheus metrics | Metrics | `127.0.0.1` only |
-| 7001/TCP | Not needed | Filtered DA | Public (Testnet, unless the reviewed release says otherwise) |
+| 7001/TCP | Not needed | Filtered DA (shard and blob routes only) | **Public** (Testnet) |
 | 7000/TCP | Not needed | Raw DA | Private |
 
 You need a **stable public IPv4**. Open and forward inbound TCP 30333 to the host interface and allow outbound P2P to the bootnode and discovered peers.
@@ -146,7 +157,7 @@ You need a **stable public IPv4**. Open and forward inbound TCP 30333 to the hos
 | Bootnode | `/ip4/139.180.223.117/tcp/30333/p2p/12D3KooWACzHKN2YkLtSwjTYXYtMHcVNWnJhG3hRdUkqa5DzBu9X` |
 | Explorer | [explorer.devnet.flop.network](https://explorer.devnet.flop.network) |
 
-### Testnet (for reference; the signed kit is pending)
+### Testnet
 
 | Type | Value |
 |---|---|
@@ -155,6 +166,8 @@ You need a **stable public IPv4**. Open and forward inbound TCP 30333 to the hos
 | Genesis | `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800` |
 | Sealed raw spec SHA-256 | `485ecb44635609ab261ea3002c3c9fdc7a5dab38caf28a86f654cadf443893be` (`flop_testnet-918abd58fb16306b.raw.json`) |
 | Bootnodes | `/dns4/boot-eu-1.testnet.flop.network/tcp/30333/p2p/12D3KooWDAiKaoMzEWHJBaRuGcgfdZCv4YH8MeH893p5rvXbPCmy`<br>`/dns4/boot-sg-1.testnet.flop.network/tcp/30333/p2p/12D3KooWDjyav9hUeEmcYwr1XZ3AG8XtohQQDegW2cBYWsz6HSSR` |
+| Signing bundle | [`validator-public-testnet-0.5.0-testnet.4.tar.gz`](https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1) |
+| Explorer | [testnet.flopscan.io](https://testnet.flopscan.io) |
 | Releases | [github.com/flop-labs/network/releases](https://github.com/flop-labs/network/releases) |
 
 ---
@@ -619,6 +632,283 @@ The form applies `type:application`, `intake:operator`, `status:intake` and `are
 
 ---
 
+## Step 10 — Prepare the Signing Host
+
+Steps 10–15 apply once FLOP has confirmed a Testnet seat for your team in your application issue. They follow `JOIN.md` from the signing bundle; if `JOIN.md` changes, it wins.
+
+**Requirements** (per `JOIN.md`): a dedicated Linux amd64 host, **Node.js 24+**, **Docker Engine 28+** with Compose, `flock` (util-linux), and `jq`. Use the same OS user for Docker, the account files and the join service.
+
+**Stop the keyless node first.** The join starts its own node on the same host ports with a fresh volume. Two processes on 30333 must never run together:
+
+```bash
+# Testnet observer from the prep kit
+docker rm -f flop-testnet-observer
+# Devnet replica from Steps 4–7, if it runs on this host
+cd "$HOME/flop-devnet-rpc" && docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml down
+```
+
+Keep the old volumes for now. Remove the observer volume (`docker volume rm flop-testnet-data`) only after the join has synced.
+
+**Node.js 24.** If your distribution ships an older Node, install the official build into its own directory and verify it:
+
+```bash
+base=https://nodejs.org/dist/latest-v24.x
+cd /tmp
+curl -fsSLO "$base/SHASUMS256.txt"
+file=$(grep -o 'node-v24[^ ]*-linux-x64\.tar\.xz' SHASUMS256.txt)
+curl -fsSLO "$base/$file"
+grep " $file\$" SHASUMS256.txt | sha256sum -c -
+sudo mkdir -p /opt/node && sudo tar -xJf "$file" -C /opt/node
+export PATH="/opt/node/${file%.tar.xz}/bin:$PATH"
+node --version
+```
+
+**FLOP CLI.** Install it into a versioned directory, exactly as `JOIN.md` shows. `JOIN.md` pins `0.10.4`; npm already has newer releases. Use the version `JOIN.md` or the FLOP team names for your join:
+
+```bash
+validator_cli_prefix="$HOME/.local/share/flop-cli/0.10.4"
+npm install --prefix "$validator_cli_prefix" @flop-labs/cli@0.10.4
+export PATH="$validator_cli_prefix/node_modules/.bin:$PATH"
+flop --version
+```
+
+> ⚠️ The join service is written with the absolute Node, CLI and bundle paths. Do not move or delete them while the validator runs.
+
+**User services.** `--background` installs a systemd user service, which needs lingering:
+
+```bash
+loginctl enable-linger "$(id -un)"
+```
+
+If `systemctl --user` cannot reach the bus (common for `root` over SSH), set `export XDG_RUNTIME_DIR=/run/user/$(id -u)` in that shell.
+
+**Ports.** Public: TCP 30333 (P2P) and TCP 7001 (filtered DA). Private: 9944 (RPC), 9615 (metrics), 7000 (raw DA). The signing Compose file binds RPC and metrics to `127.0.0.1` and does not publish raw DA.
+
+---
+
+## Step 11 — Download and Verify the Bundle
+
+Current signing bundle: **`validator-public-testnet-0.5.0-testnet.4`**, release [`testnet/v0.1.0-early.1`](https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1).
+
+```bash
+REL=https://github.com/flop-labs/network/releases/download/testnet/v0.1.0-early.1
+B=validator-public-testnet-0.5.0-testnet.4.tar.gz
+mkdir -p "$HOME/flop-dl" && cd "$HOME/flop-dl"
+curl -fsSLO "$REL/$B"
+curl -fsSLO "$REL/$B.sha256"
+sha256sum -c "$B.sha256"
+```
+
+Expected: `validator-public-testnet-0.5.0-testnet.4.tar.gz: OK` (SHA-256 `6e93400aee3e2f4dde5a72033b813f56e0a11bb56b7792b69b480ffda4931cf3`).
+
+Extract into a directory that only you can write, then check the files inside:
+
+```bash
+install -d -m 700 "$HOME/flop"
+tar -xzf "$HOME/flop-dl/$B" -C "$HOME/flop"
+cd "$HOME/flop/validator-public-testnet"
+sha256sum -c SHA256SUMS
+```
+
+All nine files must report `OK`. `chain.raw.json` must match the sealed spec in [Network Endpoints](#network-endpoints) (`485ecb44…893be`).
+
+Keep one bundle directory per validator. Never extract a newer bundle over it, edit its `.env` or run the join again from another directory.
+
+---
+
+## Step 12 — Run the Join
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+umask 077
+flop validator join \
+  --network testnet \
+  --bundle "$HOME/flop/validator-public-testnet" \
+  --public-ip YOUR_PUBLIC_IPV4 \
+  --application flop-labs/network#YOUR_ISSUE_NUMBER \
+  --background 2>&1 | tee "$HOME/flop/join-$(date -u +%Y%m%dT%H%M%SZ).log"
+```
+
+The command creates the account (`account.json`) locally, starts the node and prints the **service name** and a **public receipt**. Add that receipt to your application issue once. It contains no secrets.
+
+The service then syncs from genesis, waits for funding, creates session keys, registers them and stops at `ready_for_promotion`. Follow it through `.join-status.json`; the user journal may not be persistent:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+jq '{phase, failedStep, errorClass, updatedAt}' .join-status.json
+systemctl --user status SERVICE_NAME --no-pager
+```
+
+| Phase | Meaning |
+|---|---|
+| `prepared` | Node started, syncing and checking genesis and finality |
+| `awaiting_funding` | Synced. Waiting for stake and fee funding (Step 13) |
+| `registering` / `awaiting_finalization` | Session keys created, owner-signed calls submitted and waiting to finalize |
+| `ready_for_promotion` | Registration finalized. The service exits successfully; node and DA keep running |
+| `retry_pending` | A temporary failure. `failedStep` and `errorClass` say where; the service retries by itself |
+| `blocked` | Needs FLOP operations. There is no force-reset flag; contact the team in your issue |
+
+A fresh database syncs from genesis, so `prepared` can last a while. Do not restart the service or delete the journal to "speed it up".
+
+**Values the team may ask for.** Set up a small RPC helper (the RPC port is assigned by Docker and changes when the container is recreated):
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+export COMPOSE_FILE=docker-compose.validator-join.yml
+export COMPOSE_PROJECT_NAME="$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' .env)"
+rpc="http://$(docker compose --env-file .env port validator 9944)"
+call() { curl -s -H 'content-type: application/json' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":${2:-[]}}" "$rpc" | jq -c .result; }
+
+jq -r .address .join-status.json   # validator SS58 address
+call system_localPeerId            # P2P peer ID
+call system_version                # node version, e.g. "1.1.0-4dd8afa11b2"
+```
+
+---
+
+## Step 13 — Request Sponsored Funding
+
+Testnet seats are funded by the network. Send the request **only after FLOP confirms the approval** in your issue and **while the phase is `awaiting_funding`**.
+
+> ⛔ **Do not fund or register the account yourself.** Per `JOIN.md`, a self-funded registration permanently closes the sponsored path for that account.
+
+The request is signed on the host by `sponsor-request.mjs` from the bundle and sent from the public CLI image. The seed stays on the host; only the address, a timestamp and a signature are sent.
+
+**1. Pull the CLI image and pin its digest**, so the dry run and the real request use the same image:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+sha256sum -c SHA256SUMS
+docker pull ghcr.io/flop-labs/flop-core/cli:stable
+CLI_IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/flop-labs/flop-core/cli:stable)
+echo "$CLI_IMAGE"
+```
+
+**2. Dry run.** It prints the signed request and sends nothing. `--network none` is an extra safeguard; the dry run needs no network:
+
+```bash
+docker run --rm --network none \
+  -e FLOP_NETWORK=testnet -e SPONSOR_ROLE=validator -e DRY_RUN=1 \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  -v "$PWD/sponsor-request.mjs:/app/sponsor-request.mjs:ro" \
+  --entrypoint node "$CLI_IMAGE" \
+  /app/sponsor-request.mjs https://faucet.flop.network /work/account.json
+```
+
+Check that the line starts with `DRY_RUN: would POST https://faucet.flop.network/sponsor/validator` and that the `address` is your validator address.
+
+**3. Send it once**, with the same command minus `--network none` and `-e DRY_RUN=1`:
+
+```bash
+docker run --rm \
+  -e FLOP_NETWORK=testnet -e SPONSOR_ROLE=validator \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  -v "$PWD/sponsor-request.mjs:/app/sponsor-request.mjs:ro" \
+  --entrypoint node "$CLI_IMAGE" \
+  /app/sponsor-request.mjs https://faucet.flop.network /work/account.json
+```
+
+A successful answer is `<address> 200 {...}` with `"success": true` and two legs, `stake` and `ops`, both `"state": "settled"`. The stake leg covers the effective minimum stake (1,200,000 FLOP at the time of writing) plus a margin; the ops leg is a small balance for transaction fees.
+
+If the request is refused (403, 409, 422, 429 or 503), nothing was registered. **Do not retry.** Post the output to FLOP in your issue.
+
+After the grant finalizes, the join continues by itself. Typically within minutes the phase moves through `registering` and `awaiting_finalization` to `ready_for_promotion`, the service shows `inactive (dead)` with `Result=success`, and the `da-validator` and `da-ingress` containers start. That inactive service is expected.
+
+---
+
+## Step 14 — Check the DA Route
+
+Before promotion, FLOP checks that the DA announcement on chain matches your enrolled IP and port, and that 7001 answers from outside. Check it yourself from **another machine**:
+
+```bash
+H=YOUR_PUBLIC_IPV4
+nc -zv -w5 "$H" 7001                                              # must connect
+curl -s -o /dev/null -w '%{http_code}\n' "http://$H:7001/health"  # 404 expected
+for p in 7000 9944 9615; do nc -zv -w5 "$H" "$p"; done            # all must fail
+```
+
+Public 7001 is an nginx ingress that exposes only `/shard/0x…` and `/blob/0x…/(manifest|chunks)`. Everything else, `/health` included, returns 404, so a 404 proves the route is reachable while the internal API stays closed. The full probe is in the official [DA route runbook](https://github.com/flop-labs/flop-core/blob/main/docs/runbooks/devnet-da-ingress.md#direct-public-da-routes).
+
+> ⚠️ Ports published by Docker bypass host firewalls such as `ufw`. Always test from outside.
+
+---
+
+## Step 15 — Promotion and Verification
+
+Promotion is done by FLOP at a session change. No transaction or key upload is needed from you. `ready_for_promotion` is not proof of active signing, so verify it once the account is promoted. Run the RPC helper from Step 12 first.
+
+**Active on the explorer.** Open `https://testnet.flopscan.io/validators/<your SS58 address>`. It should show **Active Validator** with a rank.
+
+**Producing blocks.** Your node logs each block it proposes:
+
+```bash
+docker compose --env-file .env logs --since 2h validator | grep 'Pre-sealed block for proposal at' | tail -3
+```
+
+Each line carries a height `N` and a hash. The block is on the canonical chain when `chain_getBlockHash` returns the same hash:
+
+```bash
+call chain_getBlockHash '[N]'
+```
+
+With N validators in the active set, expect roughly one proposal every N blocks.
+
+**Healthy and finalizing:**
+
+```bash
+call chain_getBlockHash '[0]'   # "0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800"
+call system_health              # peers above 0, isSyncing false
+call chain_getFinalizedHead; sleep 30; call chain_getFinalizedHead   # the hash changes
+docker compose --env-file .env ps   # validator, da-validator, da-ingress all Up
+```
+
+**Known warning.** `da-validator` may log `list_blob_commitments failed … Response is too big` (the node RPC's 15 MiB response cap). At the time of writing this is network-wide, tracked in [flop-labs/network#2399](https://github.com/flop-labs/network/issues/2399), and does not affect block production or finality. Leave the bundle as it is and follow the issue.
+
+**Node image upgrades.** A fresh join with `.4` already runs the current node image. For later images, follow the "Upgrade the node image" section of `JOIN.md` in the same bundle directory; never run a new join for it.
+
+---
+
+## Back Up the Validator
+
+`JOIN.md`: *"Back up `account.json`, `.env`, `.join-request.json`, `.validator-join.json`, the node keystore and both persistent volumes privately."*
+
+| What | Where | Why |
+|---|---|---|
+| `account.json` | bundle directory | Account seed. Losing it loses the account and its stake |
+| `.env`, `.validator-join.json`, `.join-request.json` | bundle directory | Join configuration and transaction journal |
+| Keystore (BABE, `audi`, `alp0` session keys) | `<project>_validator-data` volume, `chains/flop_testnet/keystore/` | Signing keys |
+| `node_key.dat` | `<project>_validator-data` volume, root | P2P identity (peer ID) |
+| DA data | `<project>_da-data` volume | DA state, small |
+
+Do not back up `chains/flop_testnet/db/`: it is large and resyncs from the network, and `JOIN.md` warns against restoring an older signing database once the validator is active.
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+P="$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' .env)"
+V=$(docker volume inspect -f '{{.Mountpoint}}' "${P}_validator-data")
+D=$(docker volume inspect -f '{{.Mountpoint}}' "${P}_da-data")
+umask 077
+sudo tar -czf "$HOME/flop-backup-$(date -u +%Y%m%d).tgz" \
+  account.json .env .validator-join.json .join-request.json \
+  -C "$V" chains/flop_testnet/keystore node_key.dat \
+  -C "$D" .
+```
+
+Move the archive to encrypted offline storage, then delete it from the host. **Never start a second node with these keys while the validator runs:** the same session key on two hosts is a double sign.
+
+---
+
+## Rewards and Stake
+
+- **No delegation.** Per the [validator FAQ](https://docs.flop.network/docs/validator-faq), there is no delegated staking into validators or miners; the 1,200,000 FLOP bond per seat is self-stake only.
+- **Validator share.** The active set shares 10% of the block reward equally across seats, plus 15% of inference fees. A larger stake does not increase the share. The ratified rule locks half of the block-reward share; at the time of writing the runtime pays it all liquid.
+- **Where it lands.** Rewards arrive in the validator account in batches. The explorer's *24h Rewards* field can show 0 for a new validator before its first payout.
+- **Leave the account alone.** Adding funds or moving rewards from a sponsored validator account is not documented as safe. Ask FLOP before any transaction from it.
+- Test FLOP has no monetary value. Airdrop rules are on [flop.finance/airdrop](https://flop.finance/airdrop/).
+
+---
+
 ## Running on a Shared Host (Optional)
 
 The official recommendation is a dedicated host or isolated VM. If the replica must share a machine with other services:
@@ -656,18 +946,20 @@ docker inspect -f 'cpus={{.HostConfig.NanoCpus}} mem={{.HostConfig.Memory}}' "$(
 
 ## Do NOT
 
-- ❌ **Do not generate session keys, wallets or accounts before the signed Testnet kit is published.** The keyless replica needs none; FLOP asks for an owner address only at the signing handoff.
+- ❌ **Do not fund or register the Testnet validator account yourself.** A self-funded registration permanently closes the sponsored path (Step 13).
+- ❌ **Do not copy a live validator's signing keys to another running host**, and do not restore an older signing database after the validator is active.
+- ❌ Do not generate session keys or accounts by hand. The keyless replica needs none, and the Testnet join creates them on the signing host.
 - ❌ **Do not copy, share or loosen the permissions of `node_key.dat`.** It lives in the volume at `/data/node_key.dat` and defines your peer ID. Do not back it up to other machines or make it world-readable.
-- ❌ **Do not put secrets in the issue:** no seeds, private keys, `account.json`, `.env`, keystores, enrollment tokens, credentials, TLS private keys, raw configuration or unredacted logs.
+- ❌ **Do not put secrets in the issue:** no seeds, private keys, `account.json`, `.env`, `.validator-join.json`, keystores, enrollment tokens, credentials, TLS private keys, raw configuration or unredacted logs.
 - ❌ **Do not use Tailscale** on the keyless host. The public path is plain P2P on TCP 30333.
 - ❌ **Do not run two processes on the same 30333** (for example the keyless replica and a later validator package on one host). Stop the old service completely before starting a new one.
 - ❌ Do not run `join` or set `NODE_ROLE=validator` on the RPC Compose project as a shortcut.
-- ❌ Do not run `down -v`, delete the database or re-register repeatedly to "fix" sync.
+- ❌ Do not run `down -v`, delete the database, delete the join journal or re-run the join to "fix" sync. A stopped join resumes with the same command and the same inputs.
 - ❌ Do not reuse the Devnet genesis, volume or enrollment material on Testnet.
 
 ---
 
-## Useful Commands
+## Useful Commands (Devnet Replica)
 
 Run from `$HOME/flop-devnet-rpc`. Define the helpers once per shell:
 
@@ -735,7 +1027,7 @@ dc restart rpc ready
 
 ---
 
-## Rollback
+## Rollback (Devnet Replica)
 
 To remove the rehearsal completely:
 
@@ -755,25 +1047,13 @@ docker rmi ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088
 
 ---
 
-## What's Next
-
-The **signed Testnet joining kit** (signed raw chain spec, checksums, Wasm, node binary or pinned image, DA image, bootnodes and the versioned CLI from the Operator Hub) is pending publication. When it is released, this guide will get a **Testnet validator** section covering, per the prep kit:
-
-- verifying the signed release manifest, the raw spec SHA-256 and block zero against the approved genesis;
-- a fresh Testnet host and database, separate from Devnet;
-- choosing self-funding or reviewed sponsorship before signing;
-- joining with the versioned CLI and confirming active membership with matching BABE and Aleph keys in a finalized session.
-
-Until then: stay registered, keep the Devnet node keyless and synced, and do not generate keys.
-
----
-
 ## Staying Updated
 
 - Releases: [github.com/flop-labs/network/releases](https://github.com/flop-labs/network/releases) — Watch → Custom → Releases, or [releases.atom](https://github.com/flop-labs/network/releases.atom)
 - Your application issue: click **Subscribe**
 - Operator Hub: [docs.flop.network/operators](https://docs.flop.network/operators?network=testnet)
-- Testnet status: [docs.flop.network/networks/testnet](https://docs.flop.network/networks/testnet)
+- Testnet status: [docs.flop.network/docs/network-testnet](https://docs.flop.network/docs/network-testnet)
+- Explorer: [testnet.flopscan.io](https://testnet.flopscan.io)
 - Project home: [flop.finance](https://flop.finance) · X: [@flop_labs](https://x.com/flop_labs)
 
 ---

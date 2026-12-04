@@ -1,14 +1,14 @@
 <div align="center">
 
-# ⚡ FLOP Network Testnet — Validator Hazırlığı & Devnet RPC Replica Kurulum Rehberi
+# ⚡ FLOP Network Testnet — Validator Rehberi: Devnet Provası & Testnet Katılımı
 
-**İlk FLOP Testnet validator koltuklarına kayıt ve anahtarsız (keyless) Devnet RPC replica ile prova için eksiksiz rehber**
-*Takım kaydı, Docker kurulumu, pinli dosya doğrulaması, snapshot ile başlatma, senkron ve restart kanıtı, receipt gönderimi — adım adım.*
+**Takım kaydı ve anahtarsız (keyless) Devnet provasından aktif bir FLOP Testnet validator'ına**
+*Kayıt, anahtarsız RPC replica, imzalı paket doğrulaması, `flop validator join`, sponsorlu fonlama, DA yolu kontrolü, promotion ve yedekleme — adım adım.*
 
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-22.04+-E95420?style=flat-square&logo=ubuntu&logoColor=white)](https://ubuntu.com)
 [![Docker](https://img.shields.io/badge/Docker%20Engine-28+-2496ED?style=flat-square&logo=docker&logoColor=white)](https://docs.docker.com/engine/install/ubuntu/)
 [![FLOP Testnet](https://img.shields.io/badge/FLOP-Testnet-111111?style=flat-square)](https://flop.finance/testnet/)
-[![Chain ID](https://img.shields.io/badge/Chain%20ID-flop__testnet-blue?style=flat-square)](https://docs.flop.network/networks/testnet)
+[![Chain ID](https://img.shields.io/badge/Chain%20ID-flop__testnet-blue?style=flat-square)](https://docs.flop.network/docs/network-testnet)
 [![Devnet](https://img.shields.io/badge/Devnet-keyless%20RPC%20replica-6B7CFF?style=flat-square)](https://gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
 
@@ -21,8 +21,9 @@
 > **Hazırlayan:** HazenNetworkSolutions
 > **Ağ:** FLOP Testnet (chain ID: `flop_testnet`) — prova FLOP Devnet (`flop_devnet_ts`) üzerinde
 > **Devnet rehberi:** resmi gist `sv/7c8b93f3868bc15e3b6eabe0578057e3`, gist sürümü `159431e6f06bb0f33d9a5a747cac906ba5861cef`, kurulum dosyaları `21adaa99c601003278d1682bf937696f21d31432` revizyonuna pinli
+> **Testnet imzalama paketi:** `validator-public-testnet-0.5.0-testnet.4` (sürüm `testnet/v0.1.0-early.1`), node imajı `node-testnet:v0.1.577`
 > **Node imajı (Devnet):** `ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d`
-> **Son Güncelleme:** 25 Kasım 2026
+> **Son Güncelleme:** 4 Aralık 2026
 
 ---
 
@@ -42,11 +43,18 @@
 - [Adım 7 — Senkron ve Restart Kanıtı](#adım-7--senkron-ve-restart-kanıtı)
 - [Adım 8 — Kanıtları Toplama](#adım-8--kanıtları-toplama)
 - [Adım 9 — Receipt'i Gönderme](#adım-9--receipti-gönderme)
+- [Adım 10 — İmzalama Sunucusunu Hazırlama](#adım-10--i̇mzalama-sunucusunu-hazırlama)
+- [Adım 11 — Paketi İndirme ve Doğrulama](#adım-11--paketi-i̇ndirme-ve-doğrulama)
+- [Adım 12 — Join'i Çalıştırma](#adım-12--joini-çalıştırma)
+- [Adım 13 — Sponsorlu Fonlama İsteği](#adım-13--sponsorlu-fonlama-i̇steği)
+- [Adım 14 — DA Yolunu Kontrol Etme](#adım-14--da-yolunu-kontrol-etme)
+- [Adım 15 — Promotion ve Doğrulama](#adım-15--promotion-ve-doğrulama)
+- [Validator'ı Yedekleme](#validatorı-yedekleme)
+- [Ödüller ve Stake](#ödüller-ve-stake)
 - [Paylaşımlı Sunucuda Çalıştırma (İsteğe Bağlı)](#paylaşımlı-sunucuda-çalıştırma-i̇steğe-bağlı)
 - [Yapılmaması Gerekenler](#yapılmaması-gerekenler)
-- [Kullanışlı Komutlar](#kullanışlı-komutlar)
-- [Geri Alma](#geri-alma)
-- [Sırada Ne Var](#sırada-ne-var)
+- [Kullanışlı Komutlar (Devnet Replica)](#kullanışlı-komutlar-devnet-replica)
+- [Geri Alma (Devnet Replica)](#geri-alma-devnet-replica)
 - [Güncel Kalmak](#güncel-kalmak)
 - [Yasal Not](#yasal-not)
 - [Hazırlayan](#hazırlayan)
@@ -57,7 +65,9 @@
 
 FLOP Network üç rollü bir ağdır: **miner**'lar çıkarım (inference) işi yapar ve bunu kanıtlar, **validator**'lar blok üretir, işi doğrular ve ağ verisini saklar, **agent**'lar hesaplama satın alır. Yerel token FLOP'tur (18 ondalık).
 
-**FLOP Testnet 24 Kasım 2026'da** altı kurucu validator ile açıldı. Açılış fazı puansızdır, test FLOP'un parasal değeri yoktur ve ağ yeniden başlatılabilir ya da sıfırlanabilir. **İlk 50 Testnet validator koltuğu** için kayıt açık. Yeni başvuranlar sonraki bir kabul süreciyle katılır: **imzalı Testnet katılım kiti henüz yayınlanmadı**. Bu yüzden bugün yapılacak iş kayıt, sunucu hazırlığı ve **anahtarsız Devnet provasıdır**.
+**FLOP Testnet 24 Kasım 2026'da** altı kurucu validator ile açıldı. Açılış fazı puansızdır, test FLOP'un parasal değeri yoktur ve ağ yeniden başlatılabilir ya da sıfırlanabilir. Koltuklar operatör başvurusu üzerinden tek tek kabul edilir. **İmzalı Testnet paketi yayında**: koltuğu onaylanan takım `flop validator join` ile katılır, sponsorlu stake ister ve FLOP hesabı aktif sete terfi ettirir.
+
+Bu rehber iki bölümdür. **Adım 1–9** kaydı ve **anahtarsız Devnet provasını** anlatır. **Adım 10–15** ise sunucu hazırlığından blok üreten aktif bir validator'a kadar Testnet katılımını anlatır.
 
 Prova, anahtarsız bir Devnet RPC replica'dır: canlı Devnet'i public P2P üzerinden senkronlayan, validator anahtarı, stake, Tailscale veya enrollment token'ı olmayan bir full node. Node blok imzalama sorumluluğu almadan önce ağ erişimini, senkronu ve restart sonrası toparlanmayı kanıtlar.
 
@@ -66,7 +76,8 @@ Prova, anahtarsız bir Devnet RPC replica'dır: canlı Devnet'i public P2P üzer
 - Testnet: [flop.finance/testnet](https://flop.finance/testnet/)
 - Airdrop: [flop.finance/airdrop](https://flop.finance/airdrop/)
 - Validator hazırlık kiti: [docs.flop.network/testnet-validator-prep](https://docs.flop.network/testnet-validator-prep/)
-- Testnet genel bakış: [docs.flop.network/networks/testnet](https://docs.flop.network/networks/testnet)
+- Testnet genel bakış: [docs.flop.network/docs/network-testnet](https://docs.flop.network/docs/network-testnet)
+- Validator SSS: [docs.flop.network/docs/validator-faq](https://docs.flop.network/docs/validator-faq)
 - Operator Hub: [docs.flop.network/operators](https://docs.flop.network/operators?network=testnet)
 - Devnet RPC replica rehberi (resmi gist): [gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3](https://gist.github.com/sv/7c8b93f3868bc15e3b6eabe0578057e3#run-a-flop-devnet-rpc-replica)
 - Operatör başvuru süreci: [github.com/flop-labs/network](https://github.com/flop-labs/network) · [OPERATOR-INTAKE.md](https://github.com/flop-labs/network/blob/main/OPERATOR-INTAKE.md)
@@ -80,9 +91,9 @@ Prova, anahtarsız bir Devnet RPC replica'dır: canlı Devnet'i public P2P üzer
 >
 > - Kayıt yalnızca ilgi beyanıdır. Koltuk ataması, sponsorluk ve aktivasyon ayrı adımlardır.
 > - [OPERATOR-INTAKE.md](https://github.com/flop-labs/network/blob/main/OPERATOR-INTAKE.md)'ye göre Testnet başvurusu, Testnet sürümü ve kabul süreci duyurulana kadar yalnızca ilgi kaydıdır ve **Devnet kanıtı bir Testnet node'unu kalifiye etmez**.
-> - Session key üretmeden veya herhangi bir şey imzalamadan önce imzalı Testnet kitini bekleyin.
-> - FLOP açık bir imzalama daveti gönderene kadar Devnet node'unu **anahtarsız** tutun.
-> - Resmi kaynaklar bağlayıcıdır. Adım 3, 5, 6 ve 7'deki tüm komutlar resmi Devnet gist'inden (yukarıdaki sürüm) birebir alınmıştır. Gist değişirse gist geçerlidir.
+> - Elle anahtar üretmeyin. Testnet'te hesabı ve session key'leri, koltuğunuz onaylandıktan sonra join imzalama sunucusunda kendisi üretir.
+> - Devnet node'unu **anahtarsız** tutun. O bir provadır, hiçbir zaman imza atmaz.
+> - Resmi kaynaklar bağlayıcıdır. Adım 3, 5, 6 ve 7'deki tüm komutlar resmi Devnet gist'inden (yukarıdaki sürüm) birebir alınmıştır; Adım 10–15 imzalama paketindeki `JOIN.md`'yi takip eder. Biri değişirse resmi kaynak geçerlidir.
 
 **Kabuk ipucu.** Bazı resmi bloklar `set -euo pipefail` ile başlar. Etkileşimli kabukta bu ayar açık kalır: sonradan hata veren herhangi bir komut (örneğin readiness henüz 503 dönerken `curl --fail`) kabuğunuzu veya SSH oturumunuzu kapatır. Bu blokları bir alt kabukta çalıştırın: `bash` yazın, bloğu yapıştırın, bitince `exit` yazın. Tek kabukta çalışması gereken Adım 7 için `tmux` kullanın; SSH bağlantısı koparsa oturum kaybolmaz.
 
@@ -125,7 +136,7 @@ Resmi Devnet gist'indeki pilot referansı. Gist bunu gözlenen bir başlangıç 
 | 9944/TCP | RPC | Node RPC | Yalnızca `127.0.0.1` |
 | 9619/TCP | Readiness sidecar | — | Yalnızca `127.0.0.1` |
 | 9615/TCP | Prometheus metrikleri | Metrikler | Yalnızca `127.0.0.1` |
-| 7001/TCP | Gerekmez | Filtreli DA | Public (Testnet; incelenen sürüm aksini söylemedikçe) |
+| 7001/TCP | Gerekmez | Filtreli DA (yalnızca shard ve blob yolları) | **Public** (Testnet) |
 | 7000/TCP | Gerekmez | Ham DA | Özel |
 
 **Sabit bir public IPv4** gerekir. Gelen TCP 30333'ü açıp sunucu arabirimine yönlendirin; bootnode'a ve keşfedilen peer'lara giden P2P trafiğine izin verin.
@@ -146,7 +157,7 @@ Resmi Devnet gist'indeki pilot referansı. Gist bunu gözlenen bir başlangıç 
 | Bootnode | `/ip4/139.180.223.117/tcp/30333/p2p/12D3KooWACzHKN2YkLtSwjTYXYtMHcVNWnJhG3hRdUkqa5DzBu9X` |
 | Explorer | [explorer.devnet.flop.network](https://explorer.devnet.flop.network) |
 
-### Testnet (bilgi için; imzalı kit henüz yayınlanmadı)
+### Testnet
 
 | Tür | Değer |
 |---|---|
@@ -155,6 +166,8 @@ Resmi Devnet gist'indeki pilot referansı. Gist bunu gözlenen bir başlangıç 
 | Genesis | `0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800` |
 | Mühürlü raw spec SHA-256 | `485ecb44635609ab261ea3002c3c9fdc7a5dab38caf28a86f654cadf443893be` (`flop_testnet-918abd58fb16306b.raw.json`) |
 | Bootnode'lar | `/dns4/boot-eu-1.testnet.flop.network/tcp/30333/p2p/12D3KooWDAiKaoMzEWHJBaRuGcgfdZCv4YH8MeH893p5rvXbPCmy`<br>`/dns4/boot-sg-1.testnet.flop.network/tcp/30333/p2p/12D3KooWDjyav9hUeEmcYwr1XZ3AG8XtohQQDegW2cBYWsz6HSSR` |
+| İmzalama paketi | [`validator-public-testnet-0.5.0-testnet.4.tar.gz`](https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1) |
+| Explorer | [testnet.flopscan.io](https://testnet.flopscan.io) |
 | Sürümler | [github.com/flop-labs/network/releases](https://github.com/flop-labs/network/releases) |
 
 ---
@@ -621,6 +634,283 @@ Form `type:application`, `intake:operator`, `status:intake` ve `area:node` etike
 
 ---
 
+## Adım 10 — İmzalama Sunucusunu Hazırlama
+
+Adım 10–15, FLOP takımınız için Testnet koltuğunu başvuru issue'nuzda onayladıktan sonra uygulanır. İmzalama paketindeki `JOIN.md`'yi takip eder; `JOIN.md` değişirse o geçerlidir.
+
+**Gereksinimler** (`JOIN.md`'ye göre): ayrılmış bir Linux amd64 sunucu, **Node.js 24+**, Compose'lu **Docker Engine 28+**, `flock` (util-linux) ve `jq`. Docker, hesap dosyaları ve join servisi için aynı işletim sistemi kullanıcısını kullanın.
+
+**Önce anahtarsız node'u durdurun.** Join, aynı sunucu portlarında yeni bir volume ile kendi node'unu başlatır. 30333'te asla iki süreç birlikte çalışmamalı:
+
+```bash
+# Hazırlık kitindeki Testnet observer
+docker rm -f flop-testnet-observer
+# Adım 4–7'deki Devnet replica, bu sunucuda çalışıyorsa
+cd "$HOME/flop-devnet-rpc" && docker compose --env-file rpc-pool.env -f docker-compose.rpc.yml down
+```
+
+Eski volume'leri şimdilik silmeyin. Observer volume'ünü (`docker volume rm flop-testnet-data`) ancak join senkron olduktan sonra kaldırın.
+
+**Node.js 24.** Dağıtımınızdaki Node eskiyse resmi sürümü kendi dizinine kurup doğrulayın:
+
+```bash
+base=https://nodejs.org/dist/latest-v24.x
+cd /tmp
+curl -fsSLO "$base/SHASUMS256.txt"
+file=$(grep -o 'node-v24[^ ]*-linux-x64\.tar\.xz' SHASUMS256.txt)
+curl -fsSLO "$base/$file"
+grep " $file\$" SHASUMS256.txt | sha256sum -c -
+sudo mkdir -p /opt/node && sudo tar -xJf "$file" -C /opt/node
+export PATH="/opt/node/${file%.tar.xz}/bin:$PATH"
+node --version
+```
+
+**FLOP CLI.** `JOIN.md`'de gösterildiği gibi sürümlü bir dizine kurun. `JOIN.md` `0.10.4`'ü pinliyor; npm'de daha yeni sürümler de var. Join'iniz için `JOIN.md`'nin ya da FLOP ekibinin belirttiği sürümü kullanın:
+
+```bash
+validator_cli_prefix="$HOME/.local/share/flop-cli/0.10.4"
+npm install --prefix "$validator_cli_prefix" @flop-labs/cli@0.10.4
+export PATH="$validator_cli_prefix/node_modules/.bin:$PATH"
+flop --version
+```
+
+> ⚠️ Join servisi Node, CLI ve paket dizininin mutlak yollarıyla yazılır. Validator çalışırken bunları taşımayın, silmeyin.
+
+**Kullanıcı servisleri.** `--background` bir systemd kullanıcı servisi kurar; bunun için linger gerekir:
+
+```bash
+loginctl enable-linger "$(id -un)"
+```
+
+`systemctl --user` bus'a bağlanamıyorsa (SSH üzerinden `root` ile sık görülür) o kabukta `export XDG_RUNTIME_DIR=/run/user/$(id -u)` ayarlayın.
+
+**Portlar.** Public: TCP 30333 (P2P) ve TCP 7001 (filtreli DA). Özel: 9944 (RPC), 9615 (metrikler), 7000 (ham DA). İmzalama Compose dosyası RPC ve metrikleri `127.0.0.1`'e bağlar, ham DA'yı yayınlamaz.
+
+---
+
+## Adım 11 — Paketi İndirme ve Doğrulama
+
+Güncel imzalama paketi: **`validator-public-testnet-0.5.0-testnet.4`**, sürüm [`testnet/v0.1.0-early.1`](https://github.com/flop-labs/network/releases/tag/testnet/v0.1.0-early.1).
+
+```bash
+REL=https://github.com/flop-labs/network/releases/download/testnet/v0.1.0-early.1
+B=validator-public-testnet-0.5.0-testnet.4.tar.gz
+mkdir -p "$HOME/flop-dl" && cd "$HOME/flop-dl"
+curl -fsSLO "$REL/$B"
+curl -fsSLO "$REL/$B.sha256"
+sha256sum -c "$B.sha256"
+```
+
+Beklenen: `validator-public-testnet-0.5.0-testnet.4.tar.gz: OK` (SHA-256 `6e93400aee3e2f4dde5a72033b813f56e0a11bb56b7792b69b480ffda4931cf3`).
+
+Yalnızca sizin yazabildiğiniz bir dizine açın, sonra içindeki dosyaları doğrulayın:
+
+```bash
+install -d -m 700 "$HOME/flop"
+tar -xzf "$HOME/flop-dl/$B" -C "$HOME/flop"
+cd "$HOME/flop/validator-public-testnet"
+sha256sum -c SHA256SUMS
+```
+
+Dokuz dosyanın hepsi `OK` vermeli. `chain.raw.json`, [Ağ Bilgileri](#ağ-bilgileri)'ndeki mühürlü spec ile aynı olmalı (`485ecb44…893be`).
+
+Her validator için tek bir paket dizini tutun. Üzerine daha yeni bir paket açmayın, `.env`'sini düzenlemeyin, join'i başka bir dizinden yeniden çalıştırmayın.
+
+---
+
+## Adım 12 — Join'i Çalıştırma
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+umask 077
+flop validator join \
+  --network testnet \
+  --bundle "$HOME/flop/validator-public-testnet" \
+  --public-ip PUBLIC_IPV4_ADRESINIZ \
+  --application flop-labs/network#ISSUE_NUMARANIZ \
+  --background 2>&1 | tee "$HOME/flop/join-$(date -u +%Y%m%dT%H%M%SZ).log"
+```
+
+Komut hesabı (`account.json`) yerelde oluşturur, node'u başlatır, **servis adını** ve **public bir receipt** basar. Bu receipt'i başvuru issue'nuza bir kez ekleyin; sır içermez.
+
+Servis ardından genesis'ten senkron olur, fonlamayı bekler, session key'leri üretir, kaydeder ve `ready_for_promotion`'da durur. Durumu `.join-status.json`'dan takip edin; kullanıcı journal'ı kalıcı olmayabilir:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+jq '{phase, failedStep, errorClass, updatedAt}' .join-status.json
+systemctl --user status SERVIS_ADI --no-pager
+```
+
+| Faz | Anlamı |
+|---|---|
+| `prepared` | Node başladı; senkron oluyor, genesis ve finality kontrol ediliyor |
+| `awaiting_funding` | Senkron tamam. Stake ve ücret fonlaması bekleniyor (Adım 13) |
+| `registering` / `awaiting_finalization` | Session key'ler üretildi, sahip imzalı çağrılar gönderildi ve finalize olması bekleniyor |
+| `ready_for_promotion` | Kayıt finalize oldu. Servis başarıyla çıkar; node ve DA çalışmaya devam eder |
+| `retry_pending` | Geçici hata. `failedStep` ve `errorClass` nerede olduğunu söyler; servis kendisi yeniden dener |
+| `blocked` | FLOP operasyonu gerekir. Zorla sıfırlama seçeneği yok; issue'nuzdan ekiple iletişime geçin |
+
+Yeni bir veritabanı genesis'ten senkron olduğu için `prepared` bir süre sürebilir. "Hızlandırmak" için servisi yeniden başlatmayın, journal'ı silmeyin.
+
+**Ekibin isteyebileceği değerler.** Küçük bir RPC yardımcısı tanımlayın (RPC portunu Docker atar ve konteyner yeniden oluşturulunca değişir):
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+export COMPOSE_FILE=docker-compose.validator-join.yml
+export COMPOSE_PROJECT_NAME="$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' .env)"
+rpc="http://$(docker compose --env-file .env port validator 9944)"
+call() { curl -s -H 'content-type: application/json' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":${2:-[]}}" "$rpc" | jq -c .result; }
+
+jq -r .address .join-status.json   # validator SS58 adresi
+call system_localPeerId            # P2P peer ID
+call system_version                # node sürümü, ör. "1.1.0-4dd8afa11b2"
+```
+
+---
+
+## Adım 13 — Sponsorlu Fonlama İsteği
+
+Testnet koltukları ağ tarafından fonlanır. İsteği **yalnızca FLOP onayı issue'nuzda verdikten sonra** ve **faz `awaiting_funding` iken** gönderin.
+
+> ⛔ **Hesabı kendiniz fonlamayın veya kaydetmeyin.** `JOIN.md`'ye göre kendi fonladığınız bir kayıt, o hesabın sponsorlu yolunu kalıcı olarak kapatır.
+
+İstek, paketteki `sponsor-request.mjs` ile sunucuda imzalanır ve public CLI imajından gönderilir. Seed sunucudan çıkmaz; yalnızca adres, zaman damgası ve imza gönderilir.
+
+**1. CLI imajını çekip digest'ini sabitleyin**, böylece deneme ve gerçek istek aynı imajla çalışır:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+sha256sum -c SHA256SUMS
+docker pull ghcr.io/flop-labs/flop-core/cli:stable
+CLI_IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/flop-labs/flop-core/cli:stable)
+echo "$CLI_IMAGE"
+```
+
+**2. Deneme (dry run).** İmzalı isteği basar, hiçbir şey göndermez. `--network none` ek bir güvencedir; denemenin ağa ihtiyacı yoktur:
+
+```bash
+docker run --rm --network none \
+  -e FLOP_NETWORK=testnet -e SPONSOR_ROLE=validator -e DRY_RUN=1 \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  -v "$PWD/sponsor-request.mjs:/app/sponsor-request.mjs:ro" \
+  --entrypoint node "$CLI_IMAGE" \
+  /app/sponsor-request.mjs https://faucet.flop.network /work/account.json
+```
+
+Satırın `DRY_RUN: would POST https://faucet.flop.network/sponsor/validator` ile başladığını ve `address`'in validator adresiniz olduğunu kontrol edin.
+
+**3. Bir kez gönderin.** Aynı komutu `--network none` ve `-e DRY_RUN=1` olmadan çalıştırın:
+
+```bash
+docker run --rm \
+  -e FLOP_NETWORK=testnet -e SPONSOR_ROLE=validator \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  -v "$PWD/sponsor-request.mjs:/app/sponsor-request.mjs:ro" \
+  --entrypoint node "$CLI_IMAGE" \
+  /app/sponsor-request.mjs https://faucet.flop.network /work/account.json
+```
+
+Başarılı yanıt `<adres> 200 {...}` biçimindedir: `"success": true` ve ikisi de `"state": "settled"` olan iki kalem, `stake` ve `ops`. Stake kalemi geçerli asgari stake'i (yazıldığı tarihte 1.200.000 FLOP) ve bir payı karşılar; ops kalemi işlem ücretleri için küçük bir bakiyedir.
+
+İstek reddedilirse (403, 409, 422, 429 veya 503) hiçbir şey kaydedilmemiştir. **Tekrar denemeyin.** Çıktıyı issue'nuzda FLOP'a iletin.
+
+Fon finalize olunca join kendiliğinden devam eder. Genellikle birkaç dakika içinde faz `registering` ve `awaiting_finalization` üzerinden `ready_for_promotion`'a geçer, servis `inactive (dead)` ve `Result=success` gösterir, `da-validator` ve `da-ingress` konteynerleri başlar. Servisin inactive görünmesi beklenen durumdur.
+
+---
+
+## Adım 14 — DA Yolunu Kontrol Etme
+
+Promotion'dan önce FLOP, zincirdeki DA duyurusunun kayıtlı IP ve portunuzla eşleştiğini ve 7001'in dışarıdan yanıt verdiğini kontrol eder. Siz de **başka bir makineden** kontrol edin:
+
+```bash
+H=PUBLIC_IPV4_ADRESINIZ
+nc -zv -w5 "$H" 7001                                              # bağlanmalı
+curl -s -o /dev/null -w '%{http_code}\n' "http://$H:7001/health"  # 404 beklenir
+for p in 7000 9944 9615; do nc -zv -w5 "$H" "$p"; done            # hepsi başarısız olmalı
+```
+
+Public 7001, yalnızca `/shard/0x…` ve `/blob/0x…/(manifest|chunks)` yollarını açan bir nginx girişidir. `/health` dahil geri kalan her şey 404 döner; yani 404 almak, iç API kapalıyken yolun erişilebilir olduğunu gösterir. Tam test resmi [DA route runbook](https://github.com/flop-labs/flop-core/blob/main/docs/runbooks/devnet-da-ingress.md#direct-public-da-routes)'unda.
+
+> ⚠️ Docker'ın yayınladığı portlar `ufw` gibi sunucu güvenlik duvarlarını atlar. Her zaman dışarıdan test edin.
+
+---
+
+## Adım 15 — Promotion ve Doğrulama
+
+Promotion'ı FLOP bir session değişiminde yapar. Sizden işlem veya anahtar yüklemesi gerekmez. `ready_for_promotion` aktif imzalamanın kanıtı değildir; hesap terfi edince doğrulayın. Önce Adım 12'deki RPC yardımcısını tanımlayın.
+
+**Explorer'da aktif.** `https://testnet.flopscan.io/validators/<SS58 adresiniz>` sayfasını açın. Bir sırayla birlikte **Active Validator** görünmeli.
+
+**Blok üretimi.** Node, önerdiği her bloğu loglar:
+
+```bash
+docker compose --env-file .env logs --since 2h validator | grep 'Pre-sealed block for proposal at' | tail -3
+```
+
+Her satırda bir yükseklik `N` ve bir hash vardır. `chain_getBlockHash` aynı hash'i döndürüyorsa blok kanonik zincirdedir:
+
+```bash
+call chain_getBlockHash '[N]'
+```
+
+Aktif sette N validator varsa kabaca her N blokta bir öneri beklenir.
+
+**Sağlıklı ve finalize ediyor:**
+
+```bash
+call chain_getBlockHash '[0]'   # "0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800"
+call system_health              # peers 0'dan büyük, isSyncing false
+call chain_getFinalizedHead; sleep 30; call chain_getFinalizedHead   # hash değişir
+docker compose --env-file .env ps   # validator, da-validator, da-ingress hepsi Up
+```
+
+**Bilinen uyarı.** `da-validator` `list_blob_commitments failed … Response is too big` loglayabilir (node RPC'nin 15 MiB yanıt sınırı). Yazıldığı tarihte bu ağ genelinde görülüyor, [flop-labs/network#2399](https://github.com/flop-labs/network/issues/2399)'da takip ediliyor ve blok üretimini ya da finality'yi etkilemiyor. Paketi olduğu gibi bırakın ve issue'yu takip edin.
+
+**Node imajı yükseltmeleri.** `.4` ile yapılan yeni bir join zaten güncel node imajını çalıştırır. Sonraki imajlar için aynı paket dizininde `JOIN.md`'nin "Upgrade the node image" bölümünü izleyin; bunun için asla yeni join çalıştırmayın.
+
+---
+
+## Validator'ı Yedekleme
+
+`JOIN.md`: *"Back up `account.json`, `.env`, `.join-request.json`, `.validator-join.json`, the node keystore and both persistent volumes privately."*
+
+| Ne | Nerede | Neden |
+|---|---|---|
+| `account.json` | paket dizini | Hesap seed'i. Kaybolursa hesap ve stake'i gider |
+| `.env`, `.validator-join.json`, `.join-request.json` | paket dizini | Join yapılandırması ve işlem journal'ı |
+| Keystore (BABE, `audi`, `alp0` session key'leri) | `<proje>_validator-data` volume'ü, `chains/flop_testnet/keystore/` | İmzalama anahtarları |
+| `node_key.dat` | `<proje>_validator-data` volume'ü, kök | P2P kimliği (peer ID) |
+| DA verisi | `<proje>_da-data` volume'ü | DA durumu, küçük |
+
+`chains/flop_testnet/db/`'yi yedeklemeyin: büyüktür ve ağdan yeniden senkron olur; `JOIN.md` de validator aktif olduktan sonra eski bir imzalama veritabanının geri yüklenmemesi gerektiğini söyler.
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+P="$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' .env)"
+V=$(docker volume inspect -f '{{.Mountpoint}}' "${P}_validator-data")
+D=$(docker volume inspect -f '{{.Mountpoint}}' "${P}_da-data")
+umask 077
+sudo tar -czf "$HOME/flop-backup-$(date -u +%Y%m%d).tgz" \
+  account.json .env .validator-join.json .join-request.json \
+  -C "$V" chains/flop_testnet/keystore node_key.dat \
+  -C "$D" .
+```
+
+Arşivi şifreli, çevrimdışı bir depolamaya taşıyın, sonra sunucudan silin. **Validator çalışırken bu anahtarlarla asla ikinci bir node başlatmayın:** aynı session key'in iki sunucuda olması çift imzadır.
+
+---
+
+## Ödüller ve Stake
+
+- **Delegasyon yok.** [Validator SSS](https://docs.flop.network/docs/validator-faq)'ye göre validator'lara veya miner'lara delegasyonlu stake yoktur; koltuk başına 1.200.000 FLOP bond yalnızca self-stake'tir.
+- **Validator payı.** Aktif set, blok ödülünün %10'unu koltuklar arasında eşit paylaşır; buna inference ücretlerinin %15'i eklenir. Daha yüksek stake payı artırmaz. Onaylanmış kural blok ödülü payının yarısını kilitler; yazıldığı tarihte runtime tamamını likit ödüyor.
+- **Nereye yatar.** Ödüller validator hesabına toplu olarak gelir. Yeni bir validator'da ilk ödemeden önce explorer'daki *24h Rewards* alanı 0 görünebilir.
+- **Hesaba dokunmayın.** Sponsorlu bir validator hesabına fon eklemenin veya ödülleri taşımanın güvenli olduğu belgelenmemiştir. Bu hesaptan herhangi bir işlem yapmadan önce FLOP'a sorun.
+- Test FLOP'un parasal değeri yoktur. Airdrop kuralları [flop.finance/airdrop](https://flop.finance/airdrop/)'ta.
+
+---
+
 ## Paylaşımlı Sunucuda Çalıştırma (İsteğe Bağlı)
 
 Resmi öneri ayrılmış bir sunucu veya izole bir VM'dir. Replica başka servislerle aynı makineyi paylaşmak zorundaysa:
@@ -658,18 +948,20 @@ docker inspect -f 'cpus={{.HostConfig.NanoCpus}} mem={{.HostConfig.Memory}}' "$(
 
 ## Yapılmaması Gerekenler
 
-- ❌ **İmzalı Testnet kiti yayınlanmadan session key, cüzdan veya hesap üretmeyin.** Anahtarsız replica'nın hiçbirine ihtiyacı yoktur; FLOP sahip adresini yalnızca imzalama devrinde (signing handoff) ister.
+- ❌ **Testnet validator hesabını kendiniz fonlamayın veya kaydetmeyin.** Kendi fonladığınız bir kayıt sponsorlu yolu kalıcı olarak kapatır (Adım 13).
+- ❌ **Çalışan bir validator'ın imzalama anahtarlarını çalışan başka bir sunucuya kopyalamayın**; validator aktif olduktan sonra eski bir imzalama veritabanını geri yüklemeyin.
+- ❌ Session key veya hesabı elle üretmeyin. Anahtarsız replica'nın hiçbirine ihtiyacı yoktur, Testnet join'i de bunları imzalama sunucusunda kendisi üretir.
 - ❌ **`node_key.dat` dosyasını kopyalamayın, paylaşmayın, izinlerini gevşetmeyin.** Volume içinde `/data/node_key.dat` yolundadır ve peer ID'nizi belirler. Başka makinelere yedeklemeyin, herkesin okuyabileceği hale getirmeyin.
-- ❌ **Issue'ya sır koymayın:** seed, private key, `account.json`, `.env`, keystore, enrollment token, kimlik bilgisi, TLS private key, ham yapılandırma veya ayıklanmamış log yok.
+- ❌ **Issue'ya sır koymayın:** seed, private key, `account.json`, `.env`, `.validator-join.json`, keystore, enrollment token, kimlik bilgisi, TLS private key, ham yapılandırma veya ayıklanmamış log yok.
 - ❌ **Anahtarsız sunucuda Tailscale kullanmayın.** Public yol, TCP 30333 üzerinden düz P2P'dir.
 - ❌ **Aynı 30333 portunda iki süreç çalıştırmayın** (örneğin aynı sunucuda anahtarsız replica ve sonraki validator paketi). Yenisini başlatmadan önce eski servisi tamamen durdurun.
 - ❌ RPC Compose projesinde kestirme olarak `join` çalıştırmayın veya `NODE_ROLE=validator` ayarlamayın.
-- ❌ Senkronu "düzeltmek" için `down -v` çalıştırmayın, veritabanını silmeyin, tekrar tekrar kayıt olmayın.
+- ❌ Senkronu "düzeltmek" için `down -v` çalıştırmayın, veritabanını veya join journal'ını silmeyin, join'i yeniden çalıştırmayın. Duran bir join aynı komut ve aynı girdilerle devam eder.
 - ❌ Devnet genesis'ini, volume'ünü veya enrollment materyalini Testnet'te yeniden kullanmayın.
 
 ---
 
-## Kullanışlı Komutlar
+## Kullanışlı Komutlar (Devnet Replica)
 
 `$HOME/flop-devnet-rpc` içinden çalıştırın. Yardımcıları her kabukta bir kez tanımlayın:
 
@@ -737,7 +1029,7 @@ dc restart rpc ready
 
 ---
 
-## Geri Alma
+## Geri Alma (Devnet Replica)
 
 Provayı tamamen kaldırmak için:
 
@@ -757,25 +1049,13 @@ docker rmi ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088
 
 ---
 
-## Sırada Ne Var
-
-**İmzalı Testnet katılım kiti** (imzalı raw chain spec, checksum'lar, Wasm, node binary'si veya pinli imaj, DA imajı, bootnode'lar ve Operator Hub'daki sürümlü CLI) henüz yayınlanmadı. Yayınlandığında bu rehbere hazırlık kitindeki adımlara göre bir **Testnet validator** bölümü eklenecek:
-
-- imzalı sürüm manifestinin, raw spec SHA-256'sının ve onaylı genesis'e karşı blok sıfırın doğrulanması;
-- Devnet'ten ayrı, yeni bir Testnet sunucusu ve veritabanı;
-- imzalamadan önce self-funding veya incelenmiş sponsorluk seçimi;
-- sürümlü CLI ile katılım ve finalize bir session'da eşleşen BABE ve Aleph anahtarlarıyla aktif üyeliğin doğrulanması.
-
-O zamana kadar: kaydınızı koruyun, Devnet node'unu anahtarsız ve senkronda tutun, anahtar üretmeyin.
-
----
-
 ## Güncel Kalmak
 
 - Sürümler: [github.com/flop-labs/network/releases](https://github.com/flop-labs/network/releases) — Watch → Custom → Releases veya [releases.atom](https://github.com/flop-labs/network/releases.atom)
 - Başvuru issue'nuz: **Subscribe**'a tıklayın
 - Operator Hub: [docs.flop.network/operators](https://docs.flop.network/operators?network=testnet)
-- Testnet durumu: [docs.flop.network/networks/testnet](https://docs.flop.network/networks/testnet)
+- Testnet durumu: [docs.flop.network/docs/network-testnet](https://docs.flop.network/docs/network-testnet)
+- Explorer: [testnet.flopscan.io](https://testnet.flopscan.io)
 - Proje sitesi: [flop.finance](https://flop.finance) · X: [@flop_labs](https://x.com/flop_labs)
 
 ---
