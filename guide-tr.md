@@ -49,6 +49,7 @@
 - [Adım 13 — Sponsorlu Fonlama İsteği](#adım-13--sponsorlu-fonlama-i̇steği)
 - [Adım 14 — DA Yolunu Kontrol Etme](#adım-14--da-yolunu-kontrol-etme)
 - [Adım 15 — Promotion ve Doğrulama](#adım-15--promotion-ve-doğrulama)
+- [Archive Validator'ı Pruned'a Çevirme](#archive-validatorı-pruneda-çevirme)
 - [Validator'ı Yedekleme](#validatorı-yedekleme)
 - [Ödüller ve Stake](#ödüller-ve-stake)
 - [Paylaşımlı Sunucuda Çalıştırma (İsteğe Bağlı)](#paylaşımlı-sunucuda-çalıştırma-i̇steğe-bağlı)
@@ -871,6 +872,157 @@ docker compose --env-file .env ps   # validator, da-validator, da-ingress hepsi 
 
 ---
 
+## Archive Validator'ı Pruned'a Çevirme
+
+Validator paketi node'u **archive** olarak başlatır. Testnet'te archive veritabanı hızlı büyür: bizim validator'da günde ~65–71 GiB büyüdü (11–12 Ara 2026). FLOP'un kendi önerisi, blok üreten validator'ların **pruned** (`--state-pruning 1000 --blocks-pruning 1000`), `--pool-type single-state`, trie cache ve `--db-cache 2048` ile çalışması. Bkz. [Migrating an existing archive validator to pruned](https://docs.flop.network/docs/upgrade).
+
+Substrate, mevcut bir archive veritabanını `--state-pruning 1000` ile açmayı reddeder. Bu yüzden pruned bir veritabanı gerekir. **Resmi günlük pruned snapshot'ı** kullanın. Genesis'ten pruned senkron Testnet'te çok yavaştır (warp sync kapalı).
+
+> ⚠️ Bu bölüm, Hazen Network Solutions'ın kendi validator'ını 14–15 Ara 2026'da resmi yükseltme sayfasını izleyerek nasıl çevirdiğini anlatır. Paketteki `docker-compose.validator-join.yml`, `STATE_PRUNING: archive` ve `BLOCKS_PRUNING: archive` değerlerini sabit yazar, bu yüzden `.env` bunları değiştiremez. Paketin **dışında** ayrı bir override dosyası kullanıyoruz; böylece paket dosyaları ve `SHA256SUMS` olduğu gibi kalır. Validator'ları tek tek çevirin ve **aynı anahtarlarla asla iki süreç çalıştırmayın.**
+
+### 1. Override'ı hazırlama
+
+Paketteki entrypoint `--pool-type` geçiriyor mu, kontrol edin:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+grep -n POOL_TYPE node-entrypoint.sh || echo "no POOL_TYPE support"
+```
+
+`no POOL_TYPE support` yazarsa (bizim `0.5.0-testnet.4` paketimizde yoktu), paketin dışında bir kopya oluşturun ve son `exec` satırından önce üç satır ekleyin. `TRIE_CACHE_SIZE` ve `DB_CACHE` orijinal entrypoint'te zaten var:
+
+```bash
+mkdir -p "$HOME/flop-pruned" && chmod 700 "$HOME/flop-pruned"
+awk '/^exec gosu /{print "if [ -n \"${POOL_TYPE:-}\" ]; then"; print "  set -- \"$@\" --pool-type \"$POOL_TYPE\""; print "fi"} {print}' \
+  node-entrypoint.sh > "$HOME/flop-pruned/node-entrypoint.sh"
+sh -n "$HOME/flop-pruned/node-entrypoint.sh"
+diff node-entrypoint.sh "$HOME/flop-pruned/node-entrypoint.sh"   # yalnız 3 yeni satır
+```
+
+Override dosyasını oluşturun. Entrypoint'in bağlandığı hedef, paketteki Compose dosyasının kullandığı yoldur (`/usr/local/bin/devnet-node-entrypoint.sh`). Entrypoint'iniz `POOL_TYPE`'ı zaten destekliyorsa `volumes:` bloğunun tamamını silin:
+
+```bash
+cat > "$HOME/flop-pruned/pruned.override.yml" <<EOF
+services:
+  validator:
+    environment:
+      NODE_ROLE: validator
+      RPC_METHODS: safe
+      STATE_PRUNING: "1000"
+      BLOCKS_PRUNING: "1000"
+      POOL_TYPE: single-state
+      TRIE_CACHE_SIZE: "1073741824"
+      DB_CACHE: "2048"
+    volumes:
+      - type: bind
+        source: $HOME/flop-pruned/node-entrypoint.sh
+        target: /usr/local/bin/devnet-node-entrypoint.sh
+        read_only: true
+        bind: {create_host_path: false}
+EOF
+chmod 600 "$HOME/flop-pruned/pruned.override.yml"
+```
+
+Bundan sonra validator'a ait her Compose komutunda paket dosyasını **ve** override'ı birlikte kullanın:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+export COMPOSE_PROJECT_NAME="$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' .env)"
+export COMPOSE_FILE="docker-compose.validator-join.yml:$HOME/flop-pruned/pruned.override.yml"
+docker compose --env-file .env config validator | grep -E 'PRUNING|POOL_TYPE|DB_CACHE|TRIE_CACHE|devnet-node-entrypoint'
+```
+
+> ⚠️ Yalnız yukarıdaki süzülmüş `grep` çıktısını kullanın. `config` çıktısının tamamı sır içerebilir; hiçbir yere yapıştırmayın.
+
+### 2. Snapshot'ı indirme ve doğrulama (validator çalışmaya devam eder)
+
+15 Ara 2026 snapshot'ında sıkıştırılmış parçalar ~22 GB, açılmış veritabanı ~28 GiB'tı. İkisine de yer ayırın; eski veritabanı da siz silene kadar yer kaplar. Snapshot'ı Docker volume'üyle **aynı dosya sisteminde** açın; böylece 3. adımdaki değişim kopyalama değil hızlı bir `mv` olur (`df "$HOME" /var/lib/docker` aynı cihazı göstermeli).
+
+```bash
+set -euo pipefail
+BASE=https://snapshots.flop.network/testnet/pruned
+mkdir -p "$HOME/flop/pruned-seed" && cd "$HOME/flop/pruned-seed"
+test -s latest.json || {
+  curl --fail --silent --show-error --output latest.json.tmp "$BASE/latest.json"
+  mv latest.json.tmp latest.json
+}
+jq '{name, pruning, genesis_hash, finalized_at_least, total_bytes, parts: (.parts | length)}' latest.json
+test "$(jq -er .pruning latest.json)" = "pruned-1000"
+name=$(jq -er .name latest.json)
+jq -er '.parts[] | "\(.sha256)  \(.file)"' latest.json > SHA256SUMS
+jq -er '.parts[] | "\(.file) \(.bytes)"' latest.json | while read -r file bytes; do
+  test "$(stat -c %s "$file" 2>/dev/null || echo 0)" = "$bytes" ||
+    curl --fail --location --continue-at - --output "$file" "$BASE/$name/$file"
+done
+sha256sum --check SHA256SUMS
+mkdir unpack
+jq -er '.parts[].file' latest.json | xargs cat | zstd -d | tar -x -C unpack
+test -d unpack/full
+```
+
+Snapshot'ın sizin zincirinize ait olduğunu kontrol edin (Adım 12'deki RPC yardımcısı):
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+rpc="http://$(docker compose --env-file .env port validator 9944)"
+call() { curl -s -H 'content-type: application/json' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":${2:-[]}}" "$rpc" | jq -c .result; }
+test "$(call chain_getBlockHash '[0]' | tr -d '"')" = "$(jq -er .genesis_hash "$HOME/flop/pruned-seed/latest.json")" && echo "genesis OK"
+```
+
+### 3. Veritabanını değiştirme (kesinti başlar)
+
+**Yalnız** validator'ı durdurun. `da-validator`, `da-ingress`, `.env`, `account.json`, `node_key.dat`, keystore ve DA volume'ü olduğu gibi kalsın. Bizdeki kesinti yaklaşık bir dakika sürdü.
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+V=$(docker volume inspect -f '{{.Mountpoint}}' "${COMPOSE_PROJECT_NAME}_validator-data")
+db="$V/chains/flop_testnet/db"
+docker compose --env-file .env stop validator
+sudo mv "$db/full" "$db/full.archive-backup"
+sudo mv "$HOME/flop/pruned-seed/unpack/full" "$db/full"
+sudo chown -R --reference="$db" "$db/full"
+COMPOSE_PROFILES=signing docker compose --env-file .env up -d --no-deps validator
+```
+
+> 💡 Node imajını `.env`'i düzenlemek yerine `FLOP_NODE_IMAGE` dışa aktararak yükselttiyseniz, `up`'tan önce aynı değeri yeniden dışa aktarın. Aksi halde `up`, `.env`'deki eski imaja geri döner.
+
+### 4. Doğrulama
+
+Konteyner yeniden oluşturulunca RPC portu değişir; önce `rpc`'yi yeniden ayarlayın:
+
+```bash
+rpc="http://$(docker compose --env-file .env port validator 9944)"
+docker compose --env-file .env logs --tail=60 validator | grep -E 'Database|Role|Imported|Syncing|Idle'
+docker exec "$(docker compose --env-file .env ps -q validator)" sh -c 'tr "\0" " " < /proc/1/cmdline; echo' |
+  grep -o -E -- '--(state|blocks)-pruning [^ ]+|--pool-type [^ ]+'
+call system_health
+call chain_getFinalizedHead
+```
+
+Şunları görmelisiniz: `Database: RocksDb at /data/chains/flop_testnet/db/full`, `Role: AUTHORITY`, pruning bayrakları `1000`, `--pool-type single-state` ve ilerlemeye devam eden bir finalized head. Son olarak validator'ın tam bir oturum boyunca blok ürettiğini kontrol edin (loglarda `Pre-sealed block`, `completed rmc`).
+
+### 5. Yetişme yavaşlarsa (bize ne yardımcı oldu)
+
+Bunlar resmi talimat değil, kendi gözlemlerimiz:
+
+- Snapshot'tan sonra node binlerce bloğu hızla içe aktardı. Sonra tek bir `tokio-rt-worker` thread'i %100 CPU'dayken ~0,2 blok/sn'ye düşebildi.
+- `docker compose --env-file .env restart validator` her seferinde 5–10 dakikalık yeni bir hızlı faz verdi. Bir dizi kısa restart'la ~23.000 blokluk farkı 5.000'in altına indirdik, kalanını node kendisi kapattı. `restart` konteyneri yeniden oluşturmaz, override geçerli kalır.
+- DA işçisinin `list_blob_commitments` çağrıları "Response is too big" hatasıyla düşüyor ([flop-labs/network#2399](https://github.com/flop-labs/network/issues/2399)). Geride bitmemiş `state_getKeys` çağrıları kalıyor ve bunlar node CPU'sunu yemeye devam ediyor. `da-validator`'ı durdurup validator'ı yeniden başlatmak bunları temizledi. Node tepeye ulaşınca `da-validator`'ı yeniden başlattık.
+- FLOP, bunun için `--rpc-max-response-size` değerinin **yükseltilmemesini** istedi (#2399).
+
+### 6. Temizlik veya geri dönüş
+
+Validator pruned veritabanında tam bir oturum boyunca blok ürettikten sonra eski veritabanını ve indirilen dosyaları silin (3. adımdaki kabukta, `$db` hâlâ tanımlıyken):
+
+```bash
+sudo rm -rf "${db:?}/full.archive-backup" && rm -rf "$HOME/flop/pruned-seed"
+```
+
+Geri dönüşü **yalnız pruned node hiç imza atmadıysa** yapın: validator'ı durdurun, `full.archive-backup`'ı yeniden `full` yapın, `unset COMPOSE_FILE` çalıştırıp validator'ı yalnız paket dosyasıyla yeniden oluşturun. Pruned veritabanında imza attıktan sonra eskisini geri yüklemeyin (eski bir imzalama veritabanı geri yüklenmez, bkz. Yapılmaması Gerekenler).
+
+---
+
 ## Validator'ı Yedekleme
 
 `JOIN.md`: *"Back up `account.json`, `.env`, `.join-request.json`, `.validator-join.json`, the node keystore and both persistent volumes privately."*
@@ -957,6 +1109,7 @@ docker inspect -f 'cpus={{.HostConfig.NanoCpus}} mem={{.HostConfig.Memory}}' "$(
 - ❌ **Aynı 30333 portunda iki süreç çalıştırmayın** (örneğin aynı sunucuda anahtarsız replica ve sonraki validator paketi). Yenisini başlatmadan önce eski servisi tamamen durdurun.
 - ❌ RPC Compose projesinde kestirme olarak `join` çalıştırmayın veya `NODE_ROLE=validator` ayarlamayın.
 - ❌ Senkronu "düzeltmek" için `down -v` çalıştırmayın, veritabanını veya join journal'ını silmeyin, join'i yeniden çalıştırmayın. Duran bir join aynı komut ve aynı girdilerle devam eder.
+- ❌ **Pruned'a geçtikten sonra validator'ı pruned override'ı olmadan yeniden oluşturmayın** (yalnız paket dosyasıyla `up`). Node pruned veritabanında archive bayraklarıyla açılır ve crash-loop'a girer. `restart` ve `stop` güvenlidir.
 - ❌ Devnet genesis'ini, volume'ünü veya enrollment materyalini Testnet'te yeniden kullanmayın.
 
 ---

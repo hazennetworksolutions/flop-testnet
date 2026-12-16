@@ -49,6 +49,7 @@
 - [Step 13 — Request Sponsored Funding](#step-13--request-sponsored-funding)
 - [Step 14 — Check the DA Route](#step-14--check-the-da-route)
 - [Step 15 — Promotion and Verification](#step-15--promotion-and-verification)
+- [Switch an Archive Validator to Pruned](#switch-an-archive-validator-to-pruned)
 - [Back Up the Validator](#back-up-the-validator)
 - [Rewards and Stake](#rewards-and-stake)
 - [Running on a Shared Host (Optional)](#running-on-a-shared-host-optional)
@@ -869,6 +870,157 @@ docker compose --env-file .env ps   # validator, da-validator, da-ingress all Up
 
 ---
 
+## Switch an Archive Validator to Pruned
+
+The validator bundle starts the node as an **archive** node. On Testnet the archive database grows fast: on our validator it grew ~65–71 GiB per day (11–12 Dec 2026). FLOP's own guidance is that block-producing validators run **pruned** (`--state-pruning 1000 --blocks-pruning 1000`), `--pool-type single-state`, a trie cache and `--db-cache 2048`. See [Migrating an existing archive validator to pruned](https://docs.flop.network/docs/upgrade).
+
+Substrate refuses to open an existing archive database with `--state-pruning 1000`, so you need a pruned database. Use the **official daily pruned snapshot**. A pruned sync from genesis is very slow on Testnet (warp sync is disabled).
+
+> ⚠️ This is how Hazen Network Solutions migrated its own validator on 14–15 Dec 2026, following the official upgrade page. The bundle's `docker-compose.validator-join.yml` sets `STATE_PRUNING: archive` and `BLOCKS_PRUNING: archive` as fixed values, so `.env` cannot change them. We add a separate override file **outside** the bundle, so the bundle files and their `SHA256SUMS` stay untouched. Migrate one validator at a time and **never run two processes with the same keys.**
+
+### 1. Prepare the override
+
+Check whether your bundle's entrypoint passes `--pool-type`:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+grep -n POOL_TYPE node-entrypoint.sh || echo "no POOL_TYPE support"
+```
+
+If it prints `no POOL_TYPE support` (our bundle `0.5.0-testnet.4` did not have it), make a copy outside the bundle that adds three lines before the final `exec`. `TRIE_CACHE_SIZE` and `DB_CACHE` are already handled by the original:
+
+```bash
+mkdir -p "$HOME/flop-pruned" && chmod 700 "$HOME/flop-pruned"
+awk '/^exec gosu /{print "if [ -n \"${POOL_TYPE:-}\" ]; then"; print "  set -- \"$@\" --pool-type \"$POOL_TYPE\""; print "fi"} {print}' \
+  node-entrypoint.sh > "$HOME/flop-pruned/node-entrypoint.sh"
+sh -n "$HOME/flop-pruned/node-entrypoint.sh"
+diff node-entrypoint.sh "$HOME/flop-pruned/node-entrypoint.sh"   # only the 3 new lines
+```
+
+Create the override file. The entrypoint bind target is the path the bundle's Compose file uses (`/usr/local/bin/devnet-node-entrypoint.sh`). If your entrypoint already supports `POOL_TYPE`, delete the whole `volumes:` block:
+
+```bash
+cat > "$HOME/flop-pruned/pruned.override.yml" <<EOF
+services:
+  validator:
+    environment:
+      NODE_ROLE: validator
+      RPC_METHODS: safe
+      STATE_PRUNING: "1000"
+      BLOCKS_PRUNING: "1000"
+      POOL_TYPE: single-state
+      TRIE_CACHE_SIZE: "1073741824"
+      DB_CACHE: "2048"
+    volumes:
+      - type: bind
+        source: $HOME/flop-pruned/node-entrypoint.sh
+        target: /usr/local/bin/devnet-node-entrypoint.sh
+        read_only: true
+        bind: {create_host_path: false}
+EOF
+chmod 600 "$HOME/flop-pruned/pruned.override.yml"
+```
+
+Use the bundle file **and** the override for every validator Compose command from now on:
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+export COMPOSE_PROJECT_NAME="$(sed -n 's/^COMPOSE_PROJECT_NAME="\(.*\)"$/\1/p' .env)"
+export COMPOSE_FILE="docker-compose.validator-join.yml:$HOME/flop-pruned/pruned.override.yml"
+docker compose --env-file .env config validator | grep -E 'PRUNING|POOL_TYPE|DB_CACHE|TRIE_CACHE|devnet-node-entrypoint'
+```
+
+> ⚠️ Only use the filtered `grep` above. The full `config` output can contain secrets; never paste it anywhere.
+
+### 2. Download and verify the snapshot (validator keeps running)
+
+The compressed parts were ~22 GB and the unpacked database ~28 GiB for the 15 Dec 2026 snapshot. Keep room for both, plus your old database until you delete it. Unpack on the **same filesystem** as the Docker volume, so the swap in step 3 is a quick `mv` and not a copy (`df "$HOME" /var/lib/docker` should show the same device).
+
+```bash
+set -euo pipefail
+BASE=https://snapshots.flop.network/testnet/pruned
+mkdir -p "$HOME/flop/pruned-seed" && cd "$HOME/flop/pruned-seed"
+test -s latest.json || {
+  curl --fail --silent --show-error --output latest.json.tmp "$BASE/latest.json"
+  mv latest.json.tmp latest.json
+}
+jq '{name, pruning, genesis_hash, finalized_at_least, total_bytes, parts: (.parts | length)}' latest.json
+test "$(jq -er .pruning latest.json)" = "pruned-1000"
+name=$(jq -er .name latest.json)
+jq -er '.parts[] | "\(.sha256)  \(.file)"' latest.json > SHA256SUMS
+jq -er '.parts[] | "\(.file) \(.bytes)"' latest.json | while read -r file bytes; do
+  test "$(stat -c %s "$file" 2>/dev/null || echo 0)" = "$bytes" ||
+    curl --fail --location --continue-at - --output "$file" "$BASE/$name/$file"
+done
+sha256sum --check SHA256SUMS
+mkdir unpack
+jq -er '.parts[].file' latest.json | xargs cat | zstd -d | tar -x -C unpack
+test -d unpack/full
+```
+
+Check that the snapshot belongs to your chain (RPC helper from Step 12):
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+rpc="http://$(docker compose --env-file .env port validator 9944)"
+call() { curl -s -H 'content-type: application/json' \
+  -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":${2:-[]}}" "$rpc" | jq -c .result; }
+test "$(call chain_getBlockHash '[0]' | tr -d '"')" = "$(jq -er .genesis_hash "$HOME/flop/pruned-seed/latest.json")" && echo "genesis OK"
+```
+
+### 3. Swap the database (downtime starts)
+
+Stop **only** the validator. Leave `da-validator`, `da-ingress`, `.env`, `account.json`, `node_key.dat`, the keystore and the DA volume as they are. Our downtime was about one minute.
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+V=$(docker volume inspect -f '{{.Mountpoint}}' "${COMPOSE_PROJECT_NAME}_validator-data")
+db="$V/chains/flop_testnet/db"
+docker compose --env-file .env stop validator
+sudo mv "$db/full" "$db/full.archive-backup"
+sudo mv "$HOME/flop/pruned-seed/unpack/full" "$db/full"
+sudo chown -R --reference="$db" "$db/full"
+COMPOSE_PROFILES=signing docker compose --env-file .env up -d --no-deps validator
+```
+
+> 💡 If you upgraded the node image by exporting `FLOP_NODE_IMAGE` instead of editing `.env`, export the same value again before `up`. Otherwise `up` brings back the older image named in `.env`.
+
+### 4. Verify
+
+The RPC port changes when the container is recreated, so set `rpc` again first:
+
+```bash
+rpc="http://$(docker compose --env-file .env port validator 9944)"
+docker compose --env-file .env logs --tail=60 validator | grep -E 'Database|Role|Imported|Syncing|Idle'
+docker exec "$(docker compose --env-file .env ps -q validator)" sh -c 'tr "\0" " " < /proc/1/cmdline; echo' |
+  grep -o -E -- '--(state|blocks)-pruning [^ ]+|--pool-type [^ ]+'
+call system_health
+call chain_getFinalizedHead
+```
+
+You should see `Database: RocksDb at /data/chains/flop_testnet/db/full`, `Role: AUTHORITY`, the pruning flags set to `1000`, `--pool-type single-state`, and a finalized head that keeps moving. Finally, check that your validator produces blocks across a full session (`Pre-sealed block`, `completed rmc` in the logs).
+
+### 5. If catching up slows down (what helped us)
+
+These are our own observations, not official instructions:
+
+- After the snapshot, the node imported thousands of blocks quickly. Then it could drop to ~0.2 blocks/s, with one `tokio-rt-worker` thread at 100% CPU.
+- `docker compose --env-file .env restart validator` gave another fast phase of 5–10 minutes each time. With a series of short restarts we closed a ~23,000-block gap to under 5,000, and the node did the rest by itself. `restart` does not recreate the container, so the override stays in effect.
+- The DA worker's `list_blob_commitments` calls fail with "Response is too big" ([flop-labs/network#2399](https://github.com/flop-labs/network/issues/2399)). They leave unfinished `state_getKeys` calls that keep using node CPU. Stopping `da-validator` and then restarting the validator cleared them. We started `da-validator` again once the node was at the head.
+- FLOP asked operators **not** to raise `--rpc-max-response-size` for this (#2399).
+
+### 6. Clean up or roll back
+
+After the validator has produced blocks across a full session on the pruned database, delete the old database and the download (same shell as step 3, so `$db` is still set):
+
+```bash
+sudo rm -rf "${db:?}/full.archive-backup" && rm -rf "$HOME/flop/pruned-seed"
+```
+
+Roll back **only if the pruned node never signed**: stop the validator, move `full.archive-backup` back to `full`, `unset COMPOSE_FILE` and recreate the validator with the bundle file only. Once it has signed on the pruned database, do not restore the old one (an older signing database must not be restored, see Do NOT).
+
+---
+
 ## Back Up the Validator
 
 `JOIN.md`: *"Back up `account.json`, `.env`, `.join-request.json`, `.validator-join.json`, the node keystore and both persistent volumes privately."*
@@ -955,6 +1107,7 @@ docker inspect -f 'cpus={{.HostConfig.NanoCpus}} mem={{.HostConfig.Memory}}' "$(
 - ❌ **Do not run two processes on the same 30333** (for example the keyless replica and a later validator package on one host). Stop the old service completely before starting a new one.
 - ❌ Do not run `join` or set `NODE_ROLE=validator` on the RPC Compose project as a shortcut.
 - ❌ Do not run `down -v`, delete the database, delete the join journal or re-run the join to "fix" sync. A stopped join resumes with the same command and the same inputs.
+- ❌ **After switching to pruned, do not recreate the validator without the pruned override** (`up` with the bundle file only). The node starts with archive flags on a pruned database and crash-loops. `restart` and `stop` are safe.
 - ❌ Do not reuse the Devnet genesis, volume or enrollment material on Testnet.
 
 ---
