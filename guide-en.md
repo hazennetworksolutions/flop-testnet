@@ -23,7 +23,7 @@
 > **Devnet guide:** official gist `sv/7c8b93f3868bc15e3b6eabe0578057e3`, gist version `159431e6f06bb0f33d9a5a747cac906ba5861cef`, setup files pinned to revision `21adaa99c601003278d1682bf937696f21d31432`
 > **Testnet signing bundle:** `validator-public-testnet-0.5.0-testnet.4` (release `testnet/v0.1.0-early.1`), node image `node-testnet:v0.1.577`
 > **Node image (Devnet):** `ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d`
-> **Last Updated:** 4 December 2026
+> **Last Updated:** 19 December 2026
 
 ---
 
@@ -52,6 +52,7 @@
 - [Switch an Archive Validator to Pruned](#switch-an-archive-validator-to-pruned)
 - [Back Up the Validator](#back-up-the-validator)
 - [Rewards and Stake](#rewards-and-stake)
+- [Claim Inference Fees and Set an On-Chain Name](#claim-inference-fees-and-set-an-on-chain-name)
 - [Running on a Shared Host (Optional)](#running-on-a-shared-host-optional)
 - [Do NOT](#do-not)
 - [Useful Commands (Devnet Replica)](#useful-commands-devnet-replica)
@@ -1055,9 +1056,57 @@ Move the archive to encrypted offline storage, then delete it from the host. **N
 
 - **No delegation.** Per the [validator FAQ](https://docs.flop.network/docs/validator-faq), there is no delegated staking into validators or miners; the 1,200,000 FLOP bond per seat is self-stake only.
 - **Validator share.** The active set shares 10% of the block reward equally across seats, plus 15% of inference fees. A larger stake does not increase the share. The ratified rule locks half of the block-reward share; at the time of writing the runtime pays it all liquid.
-- **Where it lands.** Rewards arrive in the validator account in batches. The explorer's *24h Rewards* field can show 0 for a new validator before its first payout.
-- **Leave the account alone.** Adding funds or moving rewards from a sponsored validator account is not documented as safe. Ask FLOP before any transaction from it.
+- **Where it lands.** The block-reward share arrives in the validator account in batches. The explorer's *24h Rewards* field can show 0 for a new validator before its first payout. The inference-fee share does not arrive by itself: it has to be claimed (next section).
+- **Leave the account alone.** Adding funds or moving rewards from a sponsored validator account is not documented as safe. Apart from claiming inference fees and setting a name (next section), ask FLOP before any transaction from it.
 - Test FLOP has no monetary value. Airdrop rules are on [flop.finance/airdrop](https://flop.finance/airdrop/).
+
+---
+
+## Claim Inference Fees and Set an On-Chain Name
+
+Two transactions signed by the validator account itself. They do not touch the node, `.env` or the volumes and need no restart.
+
+- **Inference fees are not paid automatically.** The validator share of inference fees accrues per active seat in a pool and reaches the validator account only when it sends `validators.claim_inference_fees(validator, None)`. Unclaimed fees do not expire, and claiming does not reduce later accrual. `@flop-labs/cli` has no command for it (checked 0.10.8 to 0.12.3), so the script below uses the `@polkadot/api` that ships in the official CLI image. Over 400 claim transactions had been signed by validator accounts on Testnet by 18 December 2026.
+- **On-chain name.** `identity.set_identity` writes a display name for the account. It reserves a deposit of 2.017 FLOP plus 0.001 FLOP per byte, returned by `identity.clear_identity`. As of 19 December 2026 the Hotspot explorer does not show it.
+- **Fees** on 19 December 2026: about 0.56 FLOP for a claim and 0.26 FLOP for a name.
+
+The script [`flop-validator-tx.mjs`](flop-validator-tx.mjs) runs inside the CLI image pinned by digest, with `account.json` mounted read-only. Before signing it checks the genesis hash and that the address derived from the seed equals `ss58Address` in `account.json`. The seed stays in memory and is never printed or sent.
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+curl -fsSLO https://raw.githubusercontent.com/hazennetworksolutions/flop-testnet/main/flop-validator-tx.mjs
+echo "59fba01980851529d7c3b4da8f0c0f6b0e6026920ab0a086c1a47f0c348234d1  flop-validator-tx.mjs" | sha256sum -c
+IMG=ghcr.io/flop-labs/flop-core/cli@sha256:0fc95ddf448743c3c83230b80ecc1fc110984e1d32e3f57ed73a17d6e2bdc8e5
+docker pull "$IMG"
+```
+
+**Claim inference fees.** Dry run first: it signs but does not send, and prints the address, the pending amount and the fee.
+
+```bash
+docker run --rm -i -e ACTION=claim -e MODE=dry \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  --entrypoint node "$IMG" --input-type=module - < flop-validator-tx.mjs
+```
+
+If the address and amount are right, send it once with `MODE=send`. It waits for finality and prints the transaction hash and events. If it fails, check the explorer before running it again.
+
+```bash
+docker run --rm -i -e ACTION=claim -e MODE=send \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  --entrypoint node "$IMG" --input-type=module - < flop-validator-tx.mjs
+```
+
+**Set an on-chain name.** Same commands with `ACTION=identity` and your name. Run `MODE=dry` first, then `MODE=send`:
+
+```bash
+docker run --rm -i -e ACTION=identity -e NAME=YourName -e MODE=dry \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  --entrypoint node "$IMG" --input-type=module - < flop-validator-tx.mjs
+```
+
+To only look, without `account.json`: `-e MODE=read -e VAL=<your SS58 address>` and drop the `-v` line.
+
+**Verify.** After a claim the free balance grows by the claimed amount minus the fee. After a name, `identity.identityOf(<address>)` shows it in polkadot.js Apps (Developer → Chain state).
 
 ---
 

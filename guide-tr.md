@@ -23,7 +23,7 @@
 > **Devnet rehberi:** resmi gist `sv/7c8b93f3868bc15e3b6eabe0578057e3`, gist sürümü `159431e6f06bb0f33d9a5a747cac906ba5861cef`, kurulum dosyaları `21adaa99c601003278d1682bf937696f21d31432` revizyonuna pinli
 > **Testnet imzalama paketi:** `validator-public-testnet-0.5.0-testnet.4` (sürüm `testnet/v0.1.0-early.1`), node imajı `node-testnet:v0.1.577`
 > **Node imajı (Devnet):** `ghcr.io/flop-labs/flop-core/node-devnet@sha256:84498fd73db2464eb13088ab34d369ddf7cddd22a45c810d140c9ff8ec16c91d`
-> **Son Güncelleme:** 4 Aralık 2026
+> **Son Güncelleme:** 19 Aralık 2026
 
 ---
 
@@ -52,6 +52,7 @@
 - [Archive Validator'ı Pruned'a Çevirme](#archive-validatorı-pruneda-çevirme)
 - [Validator'ı Yedekleme](#validatorı-yedekleme)
 - [Ödüller ve Stake](#ödüller-ve-stake)
+- [Inference Ücretini Çekme ve Zincire Ad Yazma](#inference-ücretini-çekme-ve-zincire-ad-yazma)
 - [Paylaşımlı Sunucuda Çalıştırma (İsteğe Bağlı)](#paylaşımlı-sunucuda-çalıştırma-i̇steğe-bağlı)
 - [Yapılmaması Gerekenler](#yapılmaması-gerekenler)
 - [Kullanışlı Komutlar (Devnet Replica)](#kullanışlı-komutlar-devnet-replica)
@@ -1057,9 +1058,57 @@ Arşivi şifreli, çevrimdışı bir depolamaya taşıyın, sonra sunucudan sili
 
 - **Delegasyon yok.** [Validator SSS](https://docs.flop.network/docs/validator-faq)'ye göre validator'lara veya miner'lara delegasyonlu stake yoktur; koltuk başına 1.200.000 FLOP bond yalnızca self-stake'tir.
 - **Validator payı.** Aktif set, blok ödülünün %10'unu koltuklar arasında eşit paylaşır; buna inference ücretlerinin %15'i eklenir. Daha yüksek stake payı artırmaz. Onaylanmış kural blok ödülü payının yarısını kilitler; yazıldığı tarihte runtime tamamını likit ödüyor.
-- **Nereye yatar.** Ödüller validator hesabına toplu olarak gelir. Yeni bir validator'da ilk ödemeden önce explorer'daki *24h Rewards* alanı 0 görünebilir.
-- **Hesaba dokunmayın.** Sponsorlu bir validator hesabına fon eklemenin veya ödülleri taşımanın güvenli olduğu belgelenmemiştir. Bu hesaptan herhangi bir işlem yapmadan önce FLOP'a sorun.
+- **Nereye yatar.** Blok ödülü payı validator hesabına toplu olarak gelir. Yeni bir validator'da ilk ödemeden önce explorer'daki *24h Rewards* alanı 0 görünebilir. Inference ücreti payı kendiliğinden gelmez, çekilmesi gerekir (sonraki bölüm).
+- **Hesaba dokunmayın.** Sponsorlu bir validator hesabına fon eklemenin veya ödülleri taşımanın güvenli olduğu belgelenmemiştir. Inference ücretini çekme ve ad yazma (sonraki bölüm) dışında bu hesaptan herhangi bir işlem yapmadan önce FLOP'a sorun.
 - Test FLOP'un parasal değeri yoktur. Airdrop kuralları [flop.finance/airdrop](https://flop.finance/airdrop/)'ta.
+
+---
+
+## Inference Ücretini Çekme ve Zincire Ad Yazma
+
+İkisi de validator hesabının kendisinin imzaladığı birer işlem. Node'a, `.env`'ye ve volume'lere dokunmaz, restart gerektirmez.
+
+- **Inference ücreti kendiliğinden gelmez.** Inference ücretlerinin validator payı aktif koltuk başına bir havuzda birikir ve validator hesabı `validators.claim_inference_fees(validator, None)` işlemini gönderene kadar hesaba geçmez. Çekilmeyen pay düşmez, çekmek sonraki birikimi azaltmaz. `@flop-labs/cli`'de bunun komutu yok (0.10.8 – 0.12.3 kontrol edildi); aşağıdaki betik resmi CLI imajındaki `@polkadot/api`'yi kullanır. 18 Aralık 2026'ya kadar Testnet'te validator hesaplarının imzaladığı 400'ü aşkın claim işlemi var.
+- **Zincire ad.** `identity.set_identity` hesaba görünen bir ad yazar. 2,017 FLOP + bayt başına 0,001 FLOP depozito kilitlenir, `identity.clear_identity` ile geri gelir. 19 Aralık 2026 itibarıyla Hotspot explorer bu adı göstermiyor.
+- **Ücretler** (19 Aralık 2026): claim yaklaşık 0,56 FLOP, ad yazma 0,26 FLOP.
+
+[`flop-validator-tx.mjs`](flop-validator-tx.mjs) betiği digest'e sabitlenmiş CLI imajında çalışır, `account.json` salt okunur bağlanır. İmzalamadan önce genesis hash'ini ve seed'den türetilen adresin `account.json`'daki `ss58Address` ile aynı olduğunu kontrol eder. Seed yalnızca bellekte kalır, hiçbir yere yazılmaz ya da gönderilmez.
+
+```bash
+cd "$HOME/flop/validator-public-testnet"
+curl -fsSLO https://raw.githubusercontent.com/hazennetworksolutions/flop-testnet/main/flop-validator-tx.mjs
+echo "59fba01980851529d7c3b4da8f0c0f6b0e6026920ab0a086c1a47f0c348234d1  flop-validator-tx.mjs" | sha256sum -c
+IMG=ghcr.io/flop-labs/flop-core/cli@sha256:0fc95ddf448743c3c83230b80ecc1fc110984e1d32e3f57ed73a17d6e2bdc8e5
+docker pull "$IMG"
+```
+
+**Inference ücretini çekme.** Önce dry run: imzalar ama göndermez; adresi, bekleyen tutarı ve ücreti yazar.
+
+```bash
+docker run --rm -i -e ACTION=claim -e MODE=dry \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  --entrypoint node "$IMG" --input-type=module - < flop-validator-tx.mjs
+```
+
+Adres ve tutar doğruysa `MODE=send` ile bir kez gönderin. Finalize olana kadar bekler, işlem hash'ini ve event'leri yazar. Hata verirse tekrar çalıştırmadan önce explorer'a bakın.
+
+```bash
+docker run --rm -i -e ACTION=claim -e MODE=send \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  --entrypoint node "$IMG" --input-type=module - < flop-validator-tx.mjs
+```
+
+**Zincire ad yazma.** Aynı komutlar, `ACTION=identity` ve kendi adınızla. Önce `MODE=dry`, sonra `MODE=send`:
+
+```bash
+docker run --rm -i -e ACTION=identity -e NAME=SizinAdiniz -e MODE=dry \
+  -v "$PWD/account.json:/work/account.json:ro" \
+  --entrypoint node "$IMG" --input-type=module - < flop-validator-tx.mjs
+```
+
+`account.json` olmadan yalnızca bakmak için: `-e MODE=read -e VAL=<SS58 adresiniz>` ekleyin, `-v` satırını çıkarın.
+
+**Doğrulama.** Claim sonrası serbest bakiye, çekilen tutar eksi ücret kadar artar. Ad yazdıktan sonra polkadot.js Apps'te (Developer → Chain state) `identity.identityOf(<adres>)` adınızı gösterir.
 
 ---
 

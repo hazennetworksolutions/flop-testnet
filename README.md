@@ -22,7 +22,7 @@
 > **Network:** FLOP Testnet (chain ID: `flop_testnet`) — rehearsal on FLOP Devnet (`flop_devnet_ts`)
 > **Testnet signing bundle:** `validator-public-testnet-0.5.0-testnet.4` (release `testnet/v0.1.0-early.1`)
 > **Devnet guide:** official gist version `159431e6f06bb0f33d9a5a747cac906ba5861cef`, files pinned to `21adaa99c601003278d1682bf937696f21d31432`
-> **Last Updated:** 4 December 2026
+> **Last Updated:** 19 December 2026
 
 ---
 
@@ -42,7 +42,7 @@ FLOP Network has three roles: miners serve inference and prove the work, validat
 The guide has two parts:
 
 - **Steps 1–9: registration and Devnet rehearsal.** Register your team once and run a **keyless RPC replica** that proves sync, finalized-hash agreement and restart recovery with an unchanged peer ID, then submit the evidence receipt.
-- **Steps 10–15: Testnet join.** Once your seat is confirmed: prepare the signing host, verify the signed bundle, run `flop validator join`, request sponsored stake (dry run first), check the public DA route, and verify promotion, block production and finality. Backups and reward basics are covered at the end.
+- **Steps 10–15: Testnet join.** Once your seat is confirmed: prepare the signing host, verify the signed bundle, run `flop validator join`, request sponsored stake (dry run first), check the public DA route, and verify promotion, block production and finality. Backups, reward basics, claiming inference fees and setting an on-chain name are covered at the end ([`flop-validator-tx.mjs`](flop-validator-tx.mjs)).
 
 Registration, sync evidence and labels do not guarantee a seat, funding or rewards. Reward and airdrop rules are defined only on FLOP's official pages.
 
